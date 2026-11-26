@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Applications · Seek and Employ{% endblock %}
+{% block body %}
+{% set back = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') %}
+<header class="page-head">
+  <div>
+    <h1>Applications</h1>
+    <p>Every job you've applied to. Update the status as you hear back.</p>
+  </div>
+  <a class="btn" href="/applications.csv" title="Date, employer, position, how you applied and status for each application, in date order">
+    {{ ui.icon("download", 16) }}Export job search log (CSV)</a>
+</header>
+
+<nav class="tabs" aria-label="Filter by status">
+  <a href="/applications" class="{{ 'on' if not stage }}">All<span class="n">{{ total }}</span></a>
+  {% for key, label in STAGES.items() %}
+  <a href="/applications?stage={{ key }}" class="{{ 'on' if stage == key }}"><span class="dot st-{{ key }}"></span>{{ 'Waiting' if key == 'applied' else label }}<span class="n">{{ stage_counts.get(key, 0) }}</span></a>
+  {% endfor %}
+</nav>
+
+<div class="card" style="overflow:hidden">
+{% if apps %}
+<table class="tbl">
+  <thead><tr>
+    <th>Role</th><th class="hide-sm">Applied</th><th>Status</th><th class="hide-sm">Fit</th><th class="hide-sm">Notes</th><th></th>
+  </tr></thead>
+  <tbody>
+  {% for j in apps %}
+  <tr>
+    <td style="min-width:0">
+      <a class="row-title" style="white-space:normal" href="/job/{{ j.id }}?back={{ back|urlencode }}">{{ j.title }}</a>
+      <div class="row-sub" style="white-space:normal">{{ j.source_name }}{% if j.location %} · {{ j.location|truncate(48) }}{% endif %}
+        {% if j.status == 'closed' %}<span class="chip" style="margin-left:4px">Posting closed</span>{% endif %}
+        {% if j.reposted_after_applying %}<span style="margin-left:4px">{{ ui.reposted_chip(j) }}</span>{% endif %}</div>
+    </td>
+    <td class="hide-sm num" style="white-space:nowrap">
+      {{ j.applied_at[:10] }}
+      <div class="small muted">{{ ui.ago(j.days_since_applied) }}</div>
+    </td>
+    <td>
+      <form method="post" action="/job/{{ j.id }}/stage" class="stage-select" data-async>
+        <input type="hidden" name="back" value="{{ back }}">
+        <span class="dot st-{{ j.stage or 'applied' }}"></span>
+        <select name="stage" data-submit-on-change aria-label="Status for {{ j.title }}">
+          {% for key, label in STAGES.items() %}<option value="{{ key }}" {{ 'selected' if key == (j.stage or 'applied') }}>{{ label }}</option>{% endfor %}
+        </select>
+      </form>
+      {% if (j.stage or 'applied') == 'applied' and j.days_since_applied and j.days_since_applied >= 7 %}<div class="small muted" style="margin-top:4px">{{ ui.icon("bell", 12) }} Worth a follow-up</div>{% endif %}
+    </td>
+    <td class="hide-sm">{{ ui.score_ring(j, 36) }}</td>
+    <td class="hide-sm small ink-2" style="max-width:240px">{{ (j.notes or '')|truncate(90) }}</td>
+    <td style="text-align:right;white-space:nowrap">
+      <a class="icon-btn" href="{{ j.url }}" target="_blank" rel="noopener" title="Open the posting">{{ ui.icon("external", 16) }}</a>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+  <div class="empty-state" style="padding:56px 20px">
+    {{ ui.icon("briefcase", 32) }}
+    <div style="font-weight:600;color:var(--ink);margin-top:6px">{{ 'No applications with this status' if stage else 'No applications yet' }}</div>
+    <div style="margin:4px 0 14px">Press <b>Mark applied</b> on any job and it shows up here.</div>
+    <a class="btn btn-primary" href="/jobs">{{ ui.icon("compass", 16) }}Find jobs</a>
+  </div>
+{% endif %}
+</div>
+{% endblock %}

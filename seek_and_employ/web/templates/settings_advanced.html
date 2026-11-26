@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Advanced settings · Seek and Employ{% endblock %}
+{% block body %}
+<header class="page-head">
+  <div>
+    <h1>Settings</h1>
+    <p>Edit settings.yaml directly. Everything the other tabs don't cover lives here, such as the local model's calibration and timeouts.</p>
+  </div>
+</header>
+{{ ui.settings_tabs(tabs, tab) }}
+{{ ui.notice(notice) }}
+{{ ui.notice(error, 'error') }}
+
+<form method="post" class="card">
+  <div class="form-section">
+    <div class="field">
+      <label for="yaml">{{ path.name }}</label>
+      <textarea id="yaml" name="text" rows="34" class="code" spellcheck="false">{{ text }}</textarea>
+      <span class="help">Checked before saving: it must be valid YAML and keep the database, resume, scoring, candidate, location and priority sections.</span>
+    </div>
+  </div>
+  <div class="form-actions">
+    <a class="small" href="/settings/advanced">Discard changes</a>
+    <button class="btn btn-primary">Save settings.yaml</button>
+  </div>
+</form>
+{% endblock %}

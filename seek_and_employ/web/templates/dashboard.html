@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Home · Seek and Employ{% endblock %}
+{% block body %}
+{% set greeting = 'Good morning' if now.hour < 12 else 'Good afternoon' if now.hour < 18 else 'Good evening' %}
+<header class="page-head">
+  <div>
+    <div class="eyebrow">{{ today.strftime('%A, %B') }} {{ today.day }}</div>
+    <h1>{{ greeting }}{{ ", " ~ name if name }}</h1>
+    <p>
+      {% if s.today %}You've sent {{ s.today }} application{{ 's' if s.today != 1 }} today{% if goal and s.today >= goal %}, which hits your daily goal{% endif %}.
+      {% else %}No applications yet today.{% endif %}
+      {% if new_match_count %}{{ new_match_count }} new match{{ 'es' if new_match_count != 1 }} scored 40+ since yesterday.{% endif %}
+    </p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn" href="/applications.csv">{{ ui.icon("download", 16) }}Export job search log</a>
+    <a class="btn btn-primary" href="/jobs?new=1">{{ ui.icon("sparkles", 16) }}Review new jobs</a>
+  </div>
+</header>
+
+<section class="kpis" aria-label="Application stats">
+  <div class="card kpi">
+    <div class="kpi-label">{{ ui.icon("send", 16) }}Applied today</div>
+    <div class="kpi-value">{{ s.today }}{% if goal %} <small>/ {{ goal }}</small>{% endif %}</div>
+    {% if goal %}
+      <div class="meter {{ 'done' if s.today >= goal }}" role="img" aria-label="{{ s.today }} of {{ goal }} daily goal"><span style="width:{{ [100, (100 * s.today / goal)|round]|min }}%"></span></div>
+      <div class="kpi-foot">{% if s.today >= goal %}Daily goal reached{% else %}{{ goal - s.today }} to go for your daily goal{% endif %}</div>
+    {% else %}
+      <div class="kpi-foot">Average {{ s.per_day }} a day</div>
+    {% endif %}
+  </div>
+  <div class="card kpi">
+    <div class="kpi-label">{{ ui.icon("calendar", 16) }}This week</div>
+    <div class="kpi-value">{{ s.this_week }}</div>
+    <div class="kpi-foot">
+      {% set diff = s.this_week - s.last_week_to_date %}
+      {% if s.last_week %}<span class="{{ 'delta-up' if diff >= 0 else 'delta-down' }}">{{ '+' if diff >= 0 else '−' }}{{ diff|abs }}</span> vs this point last week · {{ s.last_week }} last week in all
+      {% else %}Week starts Monday{% endif %}
+    </div>
+  </div>
+  <div class="card kpi">
+    <div class="kpi-label">{{ ui.icon("flame", 16) }}Streak</div>
+    <div class="kpi-value">{{ s.streak }} <small>day{{ 's' if s.streak != 1 }}</small></div>
+    <div class="kpi-foot">{% if s.today %}Days in a row with an application{% elif s.streak %}Apply today to keep it going{% else %}Send one today to start a streak{% endif %}</div>
+  </div>
+  <div class="card kpi">
+    <div class="kpi-label">{{ ui.icon("briefcase", 16) }}Applications</div>
+    <div class="kpi-value">{{ s.total }}</div>
+    <div class="kpi-foot">
+      {% if s.response_rate %}{{ s.response_rate }}% heard back · {% endif %}{{ s.active }} active since {{ s.since.strftime('%b') }} {{ s.since.day }}
+    </div>
+  </div>
+</section>
+
+<div class="grid-2" style="margin-top:20px">
+  <section class="card">
+    <div class="card-head">
+      <h2>Applications per day <span class="sub">last {{ range }} days</span></h2>
+      <nav class="segmented" aria-label="Date range">
+        {% for r, label in [(14, '2W'), (30, '30D'), (90, '90D')] %}<a href="/?range={{ r }}" class="{{ 'on' if r == range }}">{{ label }}</a>{% endfor %}
+      </nav>
+    </div>
+    <div class="card-body">
+      {% set peak = days|map(attribute='n')|max %}
+      <div class="chart" role="img" aria-label="Column chart of applications per day over the last {{ range }} days. Peak {{ peak }} in a day.">
+        <div class="y-axis num" aria-hidden="true">
+          <span style="bottom:0">0</span><span style="bottom:50%">{{ (y_max / 2)|round|int if y_max % 2 == 0 else '' }}</span><span style="bottom:100%">{{ y_max }}</span>
+        </div>
+        <div class="plot">
+          <div class="gridline" style="bottom:50%"></div><div class="gridline" style="bottom:100%"></div>
+          {% if goal %}<div class="goal-line" style="bottom:{{ 100 * goal / y_max }}%"><span>Goal {{ goal }}/day</span></div>{% endif %}
+          <div class="cols">
+            {% set ns = namespace(peak_labelled=false) %}
+            {% for d in days %}
+            {% set h = 100 * d.n / y_max %}
+            <div class="col {{ 'zero' if not d.n }}" tabindex="0" aria-label="{{ d.date.strftime('%a %b') }} {{ d.date.day }}: {{ d.n }}">
+              <div class="bar" style="height:{{ h }}%"></div>
+              {% set label_peak = d.n and d.n == peak and not ns.peak_labelled %}
+              {% if label_peak %}{% set ns.peak_labelled = true %}{% endif %}
+              {% if d.n and (d.is_today or label_peak) %}<span class="cap num" style="bottom:calc({{ h }}% + 3px)">{{ d.n }}</span>{% endif %}
+              <span class="tip" style="bottom:calc({{ h }}% + 10px)"><b>{{ d.n }}</b> application{{ 's' if d.n != 1 }}<br>{{ d.date.strftime('%a, %b') }} {{ d.date.day }}{{ ' (today)' if d.is_today }}</span>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+      <div class="x-axis" aria-hidden="true">
+        {% for d in days %}<span>{% if (range == 14 and loop.index0 % 2 == (days|length - 1) % 2) or (range == 30 and d.weekday == 0) or (range == 90 and d.date.day in (1, 15)) %}<i>{{ d.date.strftime('%b') }} {{ d.date.day }}</i>{% endif %}</span>{% endfor %}
+      </div>
+      <details class="table-view">
+        <summary>Show as a table</summary>
+        <table class="mini-table">
+          <tr><th>Date</th><th>Applications</th></tr>
+          {% for d in days|reverse if d.n %}<tr><td>{{ d.date.strftime('%a %b') }} {{ d.date.day }}</td><td>{{ d.n }}</td></tr>{% else %}<tr><td colspan="2" class="muted">None in this range</td></tr>{% endfor %}
+        </table>
+      </details>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Where things stand</h2><a class="small" href="/applications">Open tracker</a></div>
+    <div class="card-body">
+      {% set top = [s.stages|map(attribute=2)|max, 1]|max %}
+      <div class="hbars">
+        {% for key, label, n in s.stages %}
+        <div class="hbar st-{{ key }}">
+          <a class="label" href="/applications?stage={{ key }}"><span class="dot st-{{ key }}"></span><span>{{ 'Waiting to hear back' if key == 'applied' else label }}</span></a>
+          <span class="val">{{ n }}</span>
+          <div class="track"><span style="width:{{ 100 * n / top }}%"></span></div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="grid-halves" style="margin-top:20px">
+  <section class="card">
+    <div class="card-head">
+      <h2>{{ ui.icon("target", 17) }}Apply next <span class="sub">{{ apply_next_count }} ranked</span></h2>
+      <a class="small" href="/jobs?view=next">See all</a>
+    </div>
+    <div class="card-body rows">
+      {% for j in apply_next %}
+        {% call ui.mini_row(j, '/') %}{{ ui.priority_pill(j) }}{% endcall %}
+        {% if j.apply_reasons|length > 1 %}<div class="why-now" style="margin:-6px 0 4px 50px">{% for label, pts in j.apply_reasons[1:] %}{{ label }}{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}
+      {% else %}
+        <div class="empty-state">{{ ui.icon("check-circle", 28) }}<div>Nothing to rank. Every good fit is applied to, hidden or still waiting for a score.</div></div>
+      {% endfor %}
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-head">
+      <h2>{{ ui.icon("clock", 17) }}Closing within a week</h2>
+      <a class="small" href="/jobs?closes=7&sort=closing&hide_applied=1">See all</a>
+    </div>
+    <div class="card-body rows">
+      {% for j in closing %}
+        {% call ui.mini_row(j, '/') %}<span class="chip {{ 'warn' if j.days_left <= 2 else 'soon' }}">{{ 'Today' if j.days_left == 0 else j.days_left ~ 'd left' }}</span>{% endcall %}
+      {% else %}
+        <div class="empty-state">{{ ui.icon("check-circle", 28) }}<div>No good matches closing this week.</div></div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<div class="grid-2" style="margin-top:20px">
+  <div class="stack">
+    {% if follow_ups %}
+    <section class="card">
+      <div class="card-head">
+        <h2>{{ ui.icon("bell", 17) }}Time to follow up <span class="sub hide-sm">applied a week or more ago, no update yet</span></h2>
+      </div>
+      <div class="card-body rows">
+        {% for j in follow_ups %}
+          {% call ui.mini_row(j, '/') %}
+            <span class="small muted hide-sm" style="white-space:nowrap">Applied {{ ui.ago(j.days_since_applied) }}</span>
+            <form method="post" action="/job/{{ j.id }}/stage" class="stage-select" data-async>
+              <input type="hidden" name="back" value="/">
+              <span class="dot st-{{ j.stage or 'applied' }}"></span>
+              <select name="stage" data-submit-on-change aria-label="Status for {{ j.title }}">
+                {% for key, label in STAGES.items() %}<option value="{{ key }}" {{ 'selected' if key == (j.stage or 'applied') }}>{{ label }}</option>{% endfor %}
+              </select>
+            </form>
+          {% endcall %}
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    <section class="card card-pad" style="display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center">
+      <h2 style="font-size:15px;display:flex;gap:8px;align-items:center">{{ ui.icon("activity", 17) }}Scraper activity</h2>
+      <span class="ink-2"><b class="num">{{ '{:,}'.format(activity.open_jobs) }}</b> open jobs from {{ activity.sources }} employers</span>
+      <span class="ink-2"><b class="num">{{ '{:,}'.format(activity.new_jobs) }}</b> found in the last day</span>
+      <span class="ink-2"><b class="num">{{ '{:,}'.format(activity.scored_today) }}</b> scored today</span>
+      {% if activity.reposted %}<a href="/jobs?reposted=1&sort=score"><b class="num">{{ '{:,}'.format(activity.reposted) }}</b> re-posted this week</a>{% endif %}
+      <span class="muted small">{% if activity.last_run %}Last checked {{ activity.last_run_label }}{% endif %}</span>
+      {% if activity.failed %}<span class="chip warn" title="{{ activity.failed|join(', ') }}">{{ ui.icon("alert", 13) }}{{ activity.failed|length }} source{{ 's' if activity.failed|length != 1 }} failed: {{ activity.failed[:3]|join(', ') }}{{ '…' if activity.failed|length > 3 }}</span>{% endif %}
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="card-head"><h2>Applications by industry</h2></div>
+    <div class="card-body">
+      {% if s.by_industry %}
+      {% set top = s.by_industry[0][1] %}
+      <div class="hbars">
+        {% for name, n in s.by_industry %}
+        <div class="hbar"><span class="label"><span>{{ name }}</span></span><span class="val">{{ n }}</span>
+          <div class="track"><span style="width:{{ 100 * n / top }}%"></span></div></div>
+        {% endfor %}
+      </div>
+      {% else %}<div class="empty-state">Applications you mark will show up here.</div>{% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}{{ views[view][0] }} · Seek and Employ{% endblock %}
+{% block body %}
+{% set back = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') %}
+<header class="page-head">
+  <div>
+    <h1>{{ 'Saved jobs' if view == 'starred' else 'Discover' }}</h1>
+    <p>{% if view == 'starred' %}Jobs you've starred to come back to.
+       {% elif view == 'next' %}Good-fit jobs you haven't applied to, in the order worth applying: fit first, boosted by fresh postings, re-posts, deadlines and remote work. <a href="/settings#apply-next-ranking">Adjust the weights</a>.
+       {% else %}Every open job from {{ sources|length }} employers, ranked by how well it fits your resume.{% endif %}</p>
+  </div>
+</header>
+
+<nav class="tabs" aria-label="Job lists">
+  {% for key, (label, _) in views.items() %}
+  <a href="/jobs?view={{ key }}" class="{{ 'on' if key == view }}">{{ label }}<span class="n">{{ '{:,}'.format(counts[key] or 0) }}</span></a>
+  {% endfor %}
+</nav>
+
+<form class="filters" method="get" action="/jobs">
+  <input type="hidden" name="view" value="{{ view }}">
+  <div class="filter-row">
+    <label class="search">{{ ui.icon("search", 17) }}<span class="sr-only">Search</span>
+      <input type="search" name="q" value="{{ q }}" placeholder="Search titles, descriptions, places">
+    </label>
+    <input type="search" name="loc" value="{{ loc }}" placeholder="City" style="width:130px" aria-label="City">
+    <select name="work" aria-label="Work arrangement" data-submit-on-change>
+      <option value="">Any arrangement</option>
+      <option value="remote" {{ 'selected' if work == 'remote' }}>Remote</option>
+      <option value="remote_hybrid" {{ 'selected' if work == 'remote_hybrid' }}>Remote or hybrid</option>
+      <option value="hybrid" {{ 'selected' if work == 'hybrid' }}>Hybrid</option>
+    </select>
+    <select name="min_score" aria-label="Minimum fit" data-submit-on-change>
+      <option value="">Any fit</option>
+      {% for sc in [85, 70, 55, 40] %}<option value="{{ sc }}" {{ 'selected' if min_score == sc|string }}>Fit {{ sc }}+</option>{% endfor %}
+    </select>
+    <select name="sort" aria-label="Sort" data-submit-on-change {{ 'hidden' if view == 'next' }}>
+      <option value="score" {{ 'selected' if sort == 'score' }}>Best fit</option>
+      <option value="newest" {{ 'selected' if sort == 'newest' }}>Newest found</option>
+      <option value="closing" {{ 'selected' if sort == 'closing' }}>Closing soonest</option>
+      <option value="posted" {{ 'selected' if sort == 'posted' }}>Recently posted</option>
+    </select>
+  </div>
+  <input type="checkbox" id="more-filters" class="sr-only" {{ 'checked' if advanced }}>
+  <div class="filter-row">
+    <label class="toggle-chip"><input type="checkbox" name="new" value="1" {{ 'checked' if new }} data-submit-on-change>{{ ui.icon("sparkles", 14) }}New today</label>
+    <label class="toggle-chip" title="Jobs that closed and came back, usually re-posted with a new deadline"><input type="checkbox" name="reposted" value="1" {{ 'checked' if reposted }} data-submit-on-change>{{ ui.icon("refresh", 14) }}Reposted</label>
+    <label class="toggle-chip"><input type="checkbox" name="hide_applied" value="1" {{ 'checked' if hide_applied }} data-submit-on-change>Hide applied</label>
+    <label class="toggle-chip more-chip" for="more-filters">{{ ui.icon("sliders", 14) }}More filters</label>
+    {% if filtered %}<a class="small" href="/jobs?view={{ view }}">Clear all</a>{% endif %}
+    <button class="btn btn-primary btn-sm" style="margin-left:auto">Search</button>
+  </div>
+  <div class="filter-row advanced">
+      <select name="industry" aria-label="Industry" data-submit-on-change>
+        <option value="">All industries</option>
+        {% for i in industries %}<option {{ 'selected' if industry == i }}>{{ i }}</option>{% endfor %}
+      </select>
+      <select name="source" aria-label="Employer" data-submit-on-change>
+        <option value="">All employers</option>
+        {% for s in sources %}<option {{ 'selected' if source == s }}>{{ s }}</option>{% endfor %}
+      </select>
+      <select name="role" aria-label="Role type" data-submit-on-change>
+        <option value="">All role types</option>
+        {% for r in roles %}<option value="{{ r }}" {{ 'selected' if role == r }}>{{ r|replace('_', ' ')|capitalize }}</option>{% endfor %}
+      </select>
+      <select name="closes" aria-label="Closing" data-submit-on-change>
+        <option value="">Any closing date</option>
+        {% for d in [3, 7, 14, 30] %}<option value="{{ d }}" {{ 'selected' if closes == d|string }}>Closes within {{ d }} days</option>{% endfor %}
+      </select>
+      <select name="priority" aria-label="Scoring priority" data-submit-on-change>
+        <option value="">Any priority</option>
+        {% for p in ['high', 'medium', 'low'] %}<option value="{{ p }}" {{ 'selected' if priority == p }}>{{ p|capitalize }} priority</option>{% endfor %}
+      </select>
+  </div>
+</form>
+
+<div class="result-bar">
+  <span>{% if total %}Showing <b class="num">{{ (page - 1) * page_size + 1 }}–{{ [page * page_size, total]|min }}</b> of <b class="num">{{ '{:,}'.format(total) }}</b> jobs{% else %}No jobs{% endif %}</span>
+</div>
+
+<div class="card">
+{% for j in jobs %}
+  <article class="job" data-job>
+    <div class="job-score">
+      {{ ui.score_ring(j, 50) }}
+      {% if j.verdict %}<span class="verdict v-{{ j.verdict }}">{{ j.verdict }}</span>{% endif %}
+    </div>
+    <div style="min-width:0">
+      {% if j.rank %}<span class="rank" title="Apply-next rank">{{ j.rank }}</span>{% endif %}<a class="job-title" href="/job/{{ j.id }}?back={{ back|urlencode }}">{{ j.title }}</a>
+      <div class="job-meta">
+        <span>{{ ui.icon("building", 14) }}{{ j.source_name }}</span>
+        {% if j.location %}<span>{{ ui.icon("map-pin", 14) }}{{ j.location|truncate(60) }}</span>{% endif %}
+        {% if j.salary_text %}<span>{{ j.salary_text }}</span>{% endif %}
+      </div>
+      {{ ui.why_now(j) }}
+      {% if j.summary %}<p class="job-summary">{{ j.summary }}</p>{% else %}<div style="height:8px"></div>{% endif %}
+      <div class="chips">
+        {{ ui.priority_pill(j) }}
+        {% if j.is_new %}<span class="chip new">New</span>{% endif %}
+        {{ ui.reposted_chip(j) }}
+        {% if j.applied %}<span class="chip good">{{ ui.icon("check", 12) }}Applied {{ ui.ago(j.days_since_applied) }}</span>{% endif %}
+        {% if j.work_mode and j.work_mode != 'unknown' %}<span class="chip">{{ j.work_mode|capitalize }}</span>{% endif %}
+        {% if j.days_left is not none and j.days_left >= 0 and j.status == 'open' %}
+          <span class="chip {{ 'warn' if j.days_left <= 3 else 'soon' if j.days_left <= 7 }}">{{ ui.icon("clock", 12) }}{{ 'Closes today' if j.days_left == 0 else 'Closes in ' ~ j.days_left ~ 'd' }}</span>
+        {% endif %}
+        {% if j.french_requirement == 'asset' %}<span class="chip">French an asset</span>{% endif %}
+        {% if j.exclusion %}<span class="chip warn">{{ j.exclusion }}</span>{% endif %}
+        {% if j.score is none and not j.exclusion and j.status == 'open' %}
+          {% set p = j.priority or 'low' %}
+          <span class="chip" title="{{ j.priority_reason or '' }}">{{ p|capitalize }} priority{% if p not in queued_levels %} · not queued{% endif %}</span>
+        {% endif %}
+        {% if j.status == 'closed' %}<span class="chip warn">Closed · {{ j.closed_reason|replace('_', ' ') }}</span>{% endif %}
+        {% if j.outdated %}<span class="chip" title="Scored with an earlier resume or prompt; it's queued to be scored again">{{ ui.icon("refresh", 12) }}Older score</span>{% endif %}
+        {% if j.model and j.model.startswith('ollama:') %}<span class="chip" title="Scored by the local model {{ j.model[7:] }}">Local score</span>{% endif %}
+      </div>
+    </div>
+    {{ ui.job_actions(j, back) }}
+  </article>
+{% else %}
+  <div class="empty-state" style="padding:56px 20px">
+    {{ ui.icon("search", 32) }}
+    <div style="font-weight:600;color:var(--ink);margin-top:6px">No jobs match</div>
+    <div>Try fewer filters{% if filtered %}, or <a href="/jobs?view={{ view }}">clear them</a>{% endif %}.</div>
+  </div>
+{% endfor %}
+</div>
+
+{% if pages > 1 %}
+<nav class="pager" aria-label="Pages">
+  {% if page > 1 %}<a class="btn btn-sm" href="/jobs?{{ page_query }}&page={{ page - 1 }}">{{ ui.icon("chevron-left", 15) }}Previous</a>{% endif %}
+  <span class="num">Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}<a class="btn btn-sm" href="/jobs?{{ page_query }}&page={{ page + 1 }}">Next{{ ui.icon("chevron-right", 15) }}</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

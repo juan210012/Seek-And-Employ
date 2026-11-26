@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Runs the daily job scrape + scoring at 7:00 every morning. launchd runs a
+     missed job when the Mac wakes. Install with scheduling/install.sh. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.seekandemploy.daily</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PROJECT__/.venv/bin/python</string>
+    <string>__PROJECT__/run_daily.py</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__PROJECT__</string>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>7</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>__PROJECT__/logs/launchd.out</string>
+  <key>StandardErrorPath</key>
+  <string>__PROJECT__/logs/launchd.err</string>
+</dict>
+</plist>

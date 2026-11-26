@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Profile · Seek and Employ{% endblock %}
+{% block style %}
+.resume-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 320px); gap: 24px; padding: 24px; }
+.resume-file { display: flex; gap: 14px; align-items: flex-start; }
+.file-badge { width: 46px; height: 46px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink);
+              display: grid; place-items: center; flex: none; }
+.history { margin-top: 18px; }
+.history .row { padding: 9px 0; }
+@media (max-width: 860px) { .resume-card { grid-template-columns: minmax(0, 1fr); padding: 18px 16px; } }
+{% endblock %}
+{% block body %}
+<header class="page-head">
+  <div>
+    <h1>Profile</h1>
+    <p>What Seek and Employ knows about you. The scorer reads all of this when it rates a job.</p>
+  </div>
+  <a class="btn" href="/settings/prompt">{{ ui.icon("file-text", 16) }}See the scoring prompt</a>
+</header>
+
+{{ ui.notice(notice) }}
+{{ ui.notice(error, 'error') }}
+
+<section class="card" aria-labelledby="resume-h">
+  <div class="resume-card">
+    <div>
+      <h2 id="resume-h" style="font-size:15px;margin-bottom:14px">Resume</h2>
+      {% if resume %}
+      <div class="resume-file">
+        <span class="file-badge">{{ ui.icon("file-text", 22) }}</span>
+        <div style="min-width:0">
+          <div style="font-weight:650;overflow-wrap:anywhere">{{ resume_file }}</div>
+          <div class="small muted">In use since {{ resume.created_at[:10] }} · {{ '{:,}'.format(resume.text.split()|length) }} words</div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px">
+            <button type="button" class="btn btn-sm" id="analyze-resume-btn">{{ ui.icon("sparkles", 14) }}Analyze resume with AI</button>
+            <span class="small muted" id="analyze-status"></span>
+          </div>
+          <div id="analyze-result" hidden style="margin-top:14px;padding:14px 16px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)"></div>
+          <details class="table-view" style="margin-top:10px">
+            <summary>Show the text the scorer reads</summary>
+            <pre class="code" style="margin-top:10px">{{ resume.text }}</pre>
+          </details>
+        </div>
+      </div>
+      {% else %}
+      <p class="muted">No resume yet. Upload one so jobs can be scored.</p>
+      {% endif %}
+
+      {% set others = history|rejectattr('is_active')|list %}
+      {% if others %}
+      <div class="history">
+        <div class="side-title small muted" style="font-weight:600;margin-bottom:4px">Earlier versions</div>
+        <div class="rows">
+          {% for r in others %}
+          <div class="row">
+            <span class="muted">{{ ui.icon("file-text", 16) }}</span>
+            <div class="row-main">
+              <span class="row-title" style="font-weight:550">{{ r.file_name }}</span>
+              <div class="row-sub">Added {{ r.created_at[:10] }} · {{ '{:,}'.format(r.text.split()|length) }} words</div>
+            </div>
+            {% if r.exists %}<a class="btn btn-sm" href="/profile/resume/review?resume_id={{ r.id }}">Switch back</a>
+            {% else %}<span class="small muted">File moved</span>{% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <form method="post" action="/profile/resume" enctype="multipart/form-data" id="upload-form">
+      <label class="dropzone" id="dropzone">
+        <input type="file" name="file" accept="{{ accept }}" required>
+        {{ ui.icon("upload", 26) }}
+        <b style="color:var(--ink)">Upload a new resume</b>
+        <span class="small">Drop a file here or click to choose. Word, PDF or plain text, up to 10 MB.</span>
+        <span class="small muted">You'll see what was read from it before anything changes.</span>
+      </label>
+    </form>
+  </div>
+</section>
+
+<form method="post" action="/profile" class="card" style="margin-top:20px">
+  <div class="form-section">
+    <h2>About you</h2>
+    <p>Fields marked <span class="tag-prompt">Scorer</span> go into the scoring prompt.</p>
+    <div class="fields">
+      {% for f in fields %}
+      <div class="field {{ 'wide' if f.kind == 'textarea' }}">
+        <label for="f-{{ f.key }}">{{ f.label }}{% if f.in_prompt %} <span class="tag-prompt">Scorer</span>{% endif %}</label>
+        {% if f.kind == 'textarea' %}
+        <textarea id="f-{{ f.key }}" name="{{ f.key }}" rows="3" {{ 'required' if f.required }}>{{ (candidate[f.key] or '')|trim }}</textarea>
+        {% else %}
+        <input type="text" id="f-{{ f.key }}" name="{{ f.key }}" value="{{ candidate[f.key] or '' }}" {{ 'required' if f.required }}>
+        {% endif %}
+        {% if f.help %}<span class="help">{{ f.help }}</span>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="form-section">
+    <h2>More about you <span class="sub muted" style="font-weight:400;font-size:13px">optional</span></h2>
+    <p>Anything here is added to the candidate section of the prompt, one line each. Leave a field empty to leave it out.</p>
+    <div class="fields">
+      {% for f in extra_fields %}
+      <div class="field {{ 'wide' if f.kind == 'textarea' }}">
+        <label for="f-{{ f.key }}">{{ f.label }} <span class="tag-prompt">Scorer</span></label>
+        {% if f.kind == 'textarea' %}
+        <textarea id="f-{{ f.key }}" name="{{ f.key }}" rows="2" placeholder="{{ f.placeholder }}">{{ (candidate[f.key] or '')|trim }}</textarea>
+        {% else %}
+        <input type="text" id="f-{{ f.key }}" name="{{ f.key }}" value="{{ candidate[f.key] or '' }}" placeholder="{{ f.placeholder }}">
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="form-section">
+    <h2>If the scorer's view of you changes</h2>
+    <p>Only asked when you change a field marked Scorer.</p>
+    <div style="margin-top:14px;max-width:720px">{{ ui.scope_choice(work) }}</div>
+  </div>
+  <div class="form-actions">
+    <a class="small" href="/profile">Discard changes</a>
+    <button class="btn btn-primary">Save profile</button>
+  </div>
+</form>
+
+<script>
+(() => {
+  const zone = document.getElementById('dropzone');
+  const input = zone.querySelector('input');
+  input.addEventListener('change', () => { if (input.files.length) document.getElementById('upload-form').submit(); });
+  ['dragenter', 'dragover'].forEach(t => zone.addEventListener(t, e => { e.preventDefault(); zone.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => zone.addEventListener(t, e => { e.preventDefault(); zone.classList.remove('over'); }));
+  zone.addEventListener('drop', e => {
+    if (!e.dataTransfer.files.length) return;
+    input.files = e.dataTransfer.files;
+    document.getElementById('upload-form').submit();
+  });
+
+  const btn = document.getElementById('analyze-resume-btn');
+  const status = document.getElementById('analyze-status');
+  const box = document.getElementById('analyze-result');
+  const esc = s => String(s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  if (btn) {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      status.textContent = 'Analyzing resume...';
+      try {
+        const r = await fetch('/profile/resume/analyze', { method: 'POST', headers: { Accept: 'application/json' } });
+        const d = await r.json();
+        if (!r.ok) {
+          status.textContent = d.error || 'Analysis failed.';
+          return;
+        }
+        status.textContent = `Scored ${d.overall_score}/100 (${d.model || 'AI'})`;
+        const list = (title, items) => items && items.length
+          ? `<div style="margin-top:10px"><b class="small">${title}</b><ul class="small" style="margin:4px 0 0;padding-left:18px">${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`
+          : '';
+        const rewrites = d.bullet_rewrites && d.bullet_rewrites.length
+          ? `<div style="margin-top:10px"><b class="small">Suggested bullet rewrites</b>${d.bullet_rewrites.map(b =>
+              `<div class="small" style="margin-top:6px;padding:8px 10px;border-radius:8px;background:var(--surface)">
+                 <div class="muted">Before: ${esc(b.original)}</div>
+                 <div style="margin-top:2px"><b>After:</b> ${esc(b.improved)}</div>
+                 <div class="muted" style="margin-top:2px">${esc(b.rationale)}</div>
+               </div>`).join('')}</div>`
+          : '';
+        box.innerHTML = `<div style="font-weight:650">Resume score: ${esc(d.overall_score)}/100</div>
+          <p class="small" style="margin:6px 0 0">${esc(d.summary)}</p>
+          ${list('Strengths', d.strengths)}
+          ${list('Top improvements', d.improvements)}
+          ${list('Missing keywords to consider', d.missing_keywords)}
+          ${rewrites}`;
+        box.hidden = false;
+      } catch {
+        status.textContent = 'Could not reach the server.';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+})();
+</script>
+{% endblock %}

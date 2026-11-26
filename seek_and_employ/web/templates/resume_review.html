@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Review resume · Seek and Employ{% endblock %}
+{% block body %}
+<a class="btn btn-sm" href="/profile" style="border-color:transparent;padding-left:4px">{{ ui.icon("arrow-left", 15) }}Profile</a>
+<header class="page-head" style="margin-top:10px">
+  <div>
+    <h1>{{ 'Check your new resume' if is_new else 'Switch back to this resume' }}</h1>
+    <p>This is the text the scorer will read. If something important is missing, the file's layout may not have converted well. Try the Word version.</p>
+  </div>
+</header>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head">
+      <h2>{{ ui.icon("file-text", 17) }}{{ path.name }}</h2>
+      <span class="small muted">{{ '{:,}'.format(words) }} words{% if current %} · current has {{ '{:,}'.format(current_words) }}{% endif %}</span>
+    </div>
+    <div class="card-body"><pre class="code" style="max-height:640px">{{ text }}</pre></div>
+  </section>
+
+  <form method="post" action="/profile/resume/use" class="card card-pad">
+    <input type="hidden" name="file" value="{{ file }}">
+    {% if resume_id %}<input type="hidden" name="resume_id" value="{{ resume_id }}">{% endif %}
+    <h2 style="font-size:15px">Use this resume for</h2>
+    <p class="small ink-2" style="margin:4px 0 14px">A different resume changes what every job is scored against.</p>
+    {{ ui.scope_choice(work) }}
+    <div style="display:flex;gap:8px;margin-top:18px;flex-wrap:wrap">
+      <button class="btn btn-primary">{{ ui.icon("check", 16) }}Use this resume</button>
+    </div>
+  </form>
+</div>
+{% if is_new %}
+<form method="post" action="/profile/resume/discard" style="margin-top:14px">
+  <input type="hidden" name="file" value="{{ file }}">
+  <button class="btn btn-sm" style="border-color:transparent;color:var(--muted)">Discard this upload</button>
+</form>
+{% endif %}
+{% endblock %}

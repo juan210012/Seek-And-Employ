@@ -1,0 +1,831 @@
+# Job sources scraped on each daily run.
+#
+# `type` must match a registered scraper (see seek_and_employ/scrapers/):
+#   workday             *.myworkdayjobs.com sites; `facets` uses the site's filter
+#                       names and values; `facets_exclude` keeps every value of a
+#                       facet except those listed. `countries` drops jobs whose posting
+#                       country isn't listed (for sites with no Country filter).
+#   successfactors_rss     SAP SuccessFactors sites with a job feed at /sitemap.xml.
+#   successfactors_search  SuccessFactors sites without a feed (classic search pages).
+#   successfactors_unify   SuccessFactors sites whose search loads via the Unify API.
+#                          For all three, `countries` uses 2-letter codes.
+#   lever               jobs.lever.co boards.
+#   ibm                 IBM careers search API; `countries` uses full names.
+#   taleo               Oracle Taleo career sections (`url` = the careersection).
+#   adp_wfn             ADP Workforce Now career centers (`cid`, `cc_ids`).
+#   ukg                 UKG Pro (UltiPro) job boards (`url` = the JobBoard link).
+#   gcjobs              GC Jobs, the federal public service job site (no settings needed).
+# `score_all: true` scores every job from that source: no location filter, and
+# every job is high priority (so it goes to the primary LLM lane). `location_hint` adds a city to
+# every job from a source whose locations are buildings or campuses. `scoring_note`
+# is extra context sent to the LLM with every job from that source.
+# `industry` groups sources in the web UI's Industry filter. `travel_ok: true` marks
+# employers where travel or fly-in/fly-out rotation is acceptable: no location
+# filter, and on-site or remote-site jobs are not hidden.
+#
+#   avature             Avature portals; `columns` names the listing's columns and
+#                       `exclude` skips rows by column value.
+#
+# Not added: Laurentian Bank (postings sit behind a candidate-account portal) and
+# ATB Financial (Eightfold job API needs authorization; Alberta-based).
+# Tangerine's jobs are listed on the Scotiabank site.
+
+sources:
+  - name: BMO
+    industry: Banking
+    type: workday
+    enabled: true
+    url: https://bmo.wd3.myworkdayjobs.com/en-US/External
+    facets:
+      Country: [Canada]
+
+  - name: CIBC
+    industry: Banking
+    type: workday
+    enabled: true
+    url: https://cibc.wd3.myworkdayjobs.com/search
+    facets:
+      Country: [Canada]
+
+  - name: RBC
+    industry: Banking
+    type: workday
+    enabled: true
+    url: https://rbc.wd3.myworkdayjobs.com/RBCGLOBAL1
+    facets:
+      Country: [Canada]
+
+  - name: TD
+    industry: Banking
+    type: workday
+    enabled: true
+    url: https://td.wd3.myworkdayjobs.com/TD_Bank_Careers
+    # TD has no Country filter. It tags ~1,400 jobs (mostly branches) "Onsite";
+    # those are skipped at the source.
+    facets:
+      remoteType: [Remote, Office Focused, Flexible Work Arrangement]
+    countries: [Canada]
+
+  - name: Scotiabank
+    industry: Banking
+    type: successfactors_rss
+    enabled: true
+    url: https://jobs.scotiabank.com
+    countries: [CA]
+
+  - name: EQ Bank
+    industry: Banking
+    type: lever
+    enabled: true
+    url: https://jobs.lever.co/eqbank
+
+  - name: National Bank
+    industry: Banking
+    type: avature
+    enabled: true
+    url: https://emplois.bnc.ca/en_CA/careers
+    columns: [location, work_mode]
+    exclude:
+      work_mode: [On-Site]
+
+  - name: Desjardins
+    industry: Banking
+    type: workday
+    enabled: true
+    url: https://desjardins.wd10.myworkdayjobs.com/en-US/Desjardins
+    facets:
+      remoteType:
+        - The work arrangement for the position is hybrid work
+        - The work arrangement for the position is full-time telework
+
+  # --- Telecom ---
+  - name: Cogeco
+    industry: Telecom
+    type: workday
+    enabled: true
+    url: https://cogeco.wd3.myworkdayjobs.com/Cogeco_Careers
+    facets:
+      Country - Location: [Canada]
+
+  - name: Ciena
+    industry: Telecom
+    type: workday
+    enabled: true
+    url: https://ciena.wd5.myworkdayjobs.com/Careers
+    facets:
+      Country: [Canada]
+
+  - name: TELUS Health
+    # TELUS's health division (formerly LifeWorks); main TELUS careers aren't on Workday.
+    industry: Telecom
+    type: workday
+    enabled: true
+    url: https://lifeworks.wd3.myworkdayjobs.com/External
+    facets:
+      Country: [Canada]
+
+  # --- Oil & Gas ---
+  - name: Suncor
+    industry: Oil & Gas
+    type: workday
+    enabled: true
+    url: https://suncor.wd1.myworkdayjobs.com/Suncor_External
+    facets:
+      Location Country: [Canada]
+
+  - name: Cenovus
+    industry: Oil & Gas
+    type: workday
+    enabled: true
+    url: https://cenovus.wd3.myworkdayjobs.com/careers
+    facets:
+      Country: [Canada]
+
+  - name: Enbridge
+    industry: Oil & Gas
+    type: workday
+    enabled: true
+    url: https://enbridge.wd3.myworkdayjobs.com/enbridge_careers
+    facets:
+      Location Country: [Canada]
+
+  - name: TC Energy
+    industry: Oil & Gas
+    type: workday
+    enabled: true
+    url: https://tcenergy.wd3.myworkdayjobs.com/CAREER_SITE_TC
+    facets:
+      Country: [Canada]
+
+  - name: Keyera
+    industry: Oil & Gas
+    type: workday
+    enabled: true
+    url: https://keyera.wd10.myworkdayjobs.com/Keyera_Careers
+    facets:
+      Location Country: [Canada]
+
+  # --- Utilities ---
+  - name: Hydro Ottawa
+    industry: Utilities
+    type: workday
+    enabled: true
+    url: https://hydroottawa.wd3.myworkdayjobs.com/hydro_ottawa_careersite
+
+  - name: Bruce Power
+    industry: Utilities
+    type: workday
+    enabled: true
+    url: https://brucepower.wd3.myworkdayjobs.com/Brucepower
+
+  # --- Insurance ---
+  - name: Manulife
+    industry: Insurance
+    type: workday
+    enabled: true
+    url: https://manulife.wd3.myworkdayjobs.com/MFCJH_Jobs
+    facets:
+      Location Country: [Canada]
+
+  - name: Sun Life
+    industry: Insurance
+    type: workday
+    enabled: true
+    url: https://sunlife.wd3.myworkdayjobs.com/Experienced-Jobs
+    facets:
+      Country: [Canada]
+
+  - name: iA Financial
+    industry: Insurance
+    type: workday
+    enabled: true
+    url: https://ia.wd3.myworkdayjobs.com/en-US/Professional
+    countries: [Canada]
+
+  - name: Aviva Canada
+    industry: Insurance
+    type: workday
+    enabled: true
+    url: https://aviva.wd1.myworkdayjobs.com/External
+    facets:
+      Location Country: [Canada]
+
+  - name: Intact
+    industry: Insurance
+    type: workday
+    enabled: true
+    url: https://intactfc.wd3.myworkdayjobs.com/intactfc
+    countries: [Canada]
+
+  # --- IT Services & Tech ---
+  - name: Accenture
+    industry: IT Services & Tech
+    type: workday
+    enabled: true
+    url: https://accenture.wd103.myworkdayjobs.com/AccentureCareers
+    facets:
+      Country: [Canada]
+    request_delay: 1.5   # Workday rate-limits this tenant (HTTP 429)
+
+  - name: Thomson Reuters
+    industry: IT Services & Tech
+    type: workday
+    enabled: true
+    url: https://thomsonreuters.wd5.myworkdayjobs.com/External_Career_Site
+    facets:
+      Location Country: [Canada]
+      Remote Type: [Hybrid, Remote]
+
+  # --- Retail ---
+  - name: Canadian Tire
+    industry: Retail
+    type: workday
+    enabled: true
+    url: https://canadiantirecorporation.wd3.myworkdayjobs.com/Enterprise_External_Careers_Site
+    facets:
+      Location Country: [Canada]
+
+  - name: Walmart Canada
+    # Store jobs (Business Services, Healthcare) skipped: ~5,200 of 5,400.
+    industry: Retail
+    type: workday
+    enabled: true
+    url: https://walmart.wd504.myworkdayjobs.com/WalmartExternal
+    facets:
+      Location Country: [Canada]
+    facets_exclude:
+      Job Category: [Business Services, Healthcare]
+
+  - name: Home Depot Canada
+    # Store (Onsite) jobs skipped.
+    industry: Retail
+    type: workday
+    enabled: true
+    url: https://homedepot.wd5.myworkdayjobs.com/CareerDepotCanada
+    facets:
+      Remote Type: [Hybrid, Location Independent-Commutable, Multi-site, Remote/Virtual]
+
+  # --- SuccessFactors job feeds ---
+  - name: Bell
+    industry: Telecom
+    type: successfactors_rss
+    enabled: true
+    url: https://jobs.bce.ca
+    countries: [CA]
+
+  - name: Rogers
+    industry: Telecom
+    type: successfactors_rss
+    enabled: true
+    url: https://jobs.rogers.com
+    countries: [CA]
+
+  - name: Imperial Oil
+    # ExxonMobil's global feed; only Canadian jobs kept.
+    industry: Oil & Gas
+    type: successfactors_rss
+    enabled: true
+    url: https://jobs.exxonmobil.com
+    countries: [CA]
+
+  - name: Hydro One
+    industry: Utilities
+    type: successfactors_rss
+    enabled: true
+    url: https://jobs.hydroone.com
+    countries: [CA]
+
+  - name: Ontario Power Generation
+    industry: Utilities
+    type: successfactors_rss
+    enabled: true
+    url: https://jobs.opg.com
+    countries: [CA]
+
+  - name: Hydro-Quebec
+    industry: Utilities
+    type: successfactors_rss
+    enabled: true
+    url: https://emploi.hydroquebec.com
+    countries: [CA]
+
+  - name: Toronto Hydro
+    industry: Utilities
+    type: successfactors_rss
+    enabled: true
+    url: https://jobs.torontohydro.com
+    countries: [CA]
+
+  - name: Deloitte Canada
+    industry: IT Services & Tech
+    type: successfactors_rss
+    enabled: true
+    url: https://careers.deloitte.ca
+    countries: [CA]
+
+  - name: Purolator
+    industry: Transportation
+    type: successfactors_rss
+    enabled: true
+    url: https://careers.purolator.com
+    countries: [CA]
+
+  # --- SuccessFactors (no feed) ---
+  - name: SaskTel
+    industry: Telecom
+    type: successfactors_search
+    enabled: true
+    url: https://jobs.sasktel.com
+    countries: [CA]
+
+  - name: Pembina Pipeline
+    industry: Oil & Gas
+    type: successfactors_search
+    enabled: true
+    url: https://careers.pembina.com
+    countries: [CA]
+
+  - name: ARC Resources
+    industry: Oil & Gas
+    type: successfactors_search
+    enabled: true
+    url: https://careers.arcresources.com
+    countries: [CA]
+
+  - name: IESO
+    industry: Utilities
+    type: successfactors_search
+    enabled: true
+    url: https://careers.ieso.ca
+    countries: [CA]
+
+  - name: Canada Life
+    industry: Insurance
+    type: successfactors_search
+    enabled: true
+    url: https://jobs.canadalife.com
+    countries: [CA]
+
+  - name: Celestica
+    industry: IT Services & Tech
+    type: successfactors_search
+    enabled: true
+    url: https://careers.celestica.com
+    countries: [CA]
+
+  - name: VIA Rail
+    industry: Transportation
+    type: successfactors_search
+    enabled: true
+    url: https://careers.viarail.ca
+    countries: [CA]
+
+  - name: Dollarama
+    industry: Retail
+    type: successfactors_search
+    enabled: true
+    url: https://jobs.dollarama.com
+    countries: [CA]
+
+  - name: CN Rail
+    industry: Transportation
+    type: successfactors_unify
+    enabled: true
+    url: https://careers.cn.ca
+    countries: [CA]
+
+  - name: Bombardier
+    industry: Transportation
+    type: successfactors_unify
+    enabled: true
+    url: https://jobs.bombardier.com
+    countries: [CA]
+
+  # --- IT services: IBM and Kyndryl ---
+  - name: IBM
+    # careers.ibm.com is behind a browser-only bot check; jobs come from the
+    # search API behind www.ibm.com/careers/search instead.
+    industry: IT Services & Tech
+    type: ibm
+    enabled: true
+    countries: [Canada]
+
+  - name: Kyndryl
+    industry: IT Services & Tech
+    type: workday
+    enabled: true
+    url: https://kyndryl.wd5.myworkdayjobs.com/KyndrylProfessionalCareers
+    facets:
+      Location Country: [Canada]
+
+  # --- Oil & Gas (added 2026-10-13) ---
+  # travel_ok is off for these: their professional jobs are mostly in Calgary.
+  - name: Ovintiv
+    industry: Oil & Gas
+    type: workday
+    enabled: true
+    url: https://ovintiv.wd3.myworkdayjobs.com/ovintivcareers
+    countries: [Canada]
+
+  - name: Whitecap Resources
+    industry: Oil & Gas
+    type: workday
+    enabled: true
+    url: https://wcap.wd10.myworkdayjobs.com/Whitecap_Careers
+    countries: [Canada]
+
+  - name: AltaGas
+    industry: Oil & Gas
+    type: workday
+    enabled: true
+    url: https://wgl.wd5.myworkdayjobs.com/AltaGas
+    facets:
+      Country: [Canada]
+
+  - name: South Bow
+    industry: Oil & Gas
+    type: workday
+    enabled: true
+    url: https://southbow.wd10.myworkdayjobs.com/SouthBow
+    countries: [Canada]
+
+  - name: ConocoPhillips
+    # No Canadian postings when added; kept so new ones are picked up.
+    industry: Oil & Gas
+    type: workday
+    enabled: true
+    url: https://conocophillips.wd1.myworkdayjobs.com/External
+    countries: [Canada]
+
+  - name: Shell
+    industry: Oil & Gas
+    type: workday
+    enabled: true
+    url: https://shell.wd3.myworkdayjobs.com/shellcareers
+    facets:
+      Location Country: [Canada]
+
+  - name: Irving Oil
+    industry: Oil & Gas
+    type: workday
+    enabled: true
+    url: https://irvingoil.wd3.myworkdayjobs.com/IOL_Careers_Primary
+    countries: [Canada]
+
+  # --- Engineering & construction (remote and northern sites) ---
+  # Add `travel_ok: true` to these if you're open to fly-in/fly-out rotation.
+  - name: Ledcor
+    industry: Engineering & Construction
+    type: workday
+    enabled: true
+    url: https://ledcor.wd3.myworkdayjobs.com/Ledcor_External
+    countries: [Canada]
+
+  # --- SuccessFactors: oil & gas, northern mining, engineering (added 2026-10-13) ---
+  - name: Gibson Energy
+    industry: Oil & Gas
+    type: successfactors_search
+    enabled: true
+    url: https://careers.gibsonenergy.com
+    countries: [CA]
+
+  - name: Inter Pipeline
+    industry: Oil & Gas
+    type: successfactors_search
+    enabled: true
+    url: https://careers.interpipeline.com
+    countries: [CA]
+
+  - name: B2Gold
+    industry: Mining
+    type: successfactors_search
+    enabled: true
+    url: https://careers.b2gold.com
+    countries: [CA]
+
+  - name: Equinox Gold
+    industry: Mining
+    type: successfactors_unify
+    enabled: true
+    url: https://careers.equinoxgold.com
+    countries: [CA]
+
+  - name: Hudbay Minerals
+    industry: Mining
+    type: successfactors_search
+    enabled: true
+    url: https://careers.hudbayminerals.com
+    countries: [CA]
+
+  - name: Teck
+    industry: Mining
+    type: successfactors_unify
+    enabled: true
+    url: https://jobs.teck.com
+    countries: [CA]
+
+  - name: Hatch
+    industry: Engineering & Construction
+    type: successfactors_rss
+    enabled: true
+    url: https://jobs.hatch.com
+    countries: [CA]
+
+  - name: Aecon
+    industry: Engineering & Construction
+    type: successfactors_search
+    enabled: true
+    url: https://jobs.aecon.com
+    countries: [CA]
+
+  - name: Kiewit
+    industry: Engineering & Construction
+    type: successfactors_search
+    enabled: true
+    url: https://kiewitcareers.kiewit.com
+    countries: [CA]
+
+  # --- Northern employers on other platforms (added 2026-10-13) ---
+  - name: Agnico Eagle
+    # Nunavut, northern Quebec and northern Ontario mines. This career section is Canada-only.
+    industry: Mining
+    type: taleo
+    enabled: true
+    url: https://agnicoeagle.taleo.net/careersection/2
+
+  - name: Nasittuq
+    # Operates the North Warning System radar sites (DND contract); some roles need
+    # a security clearance.
+    industry: Engineering & Construction
+    type: adp_wfn
+    enabled: true
+    cid: e1ccd36a-f3af-4680-90d5-68fd0f3751be
+    cc_ids: ["9151789147468_2", "9151789152935_2"]   # quoted: YAML reads 123_2 as a number
+
+  - name: The Co-operators
+    industry: Insurance
+    type: ukg
+    enabled: true
+    url: https://recruiting.ultipro.com/COO5000COOP/JobBoard/163383cc-cbae-4201-956e-c5e437bbfeb3/
+
+  # --- Expansion 2026-10-22: defence, universities, public sector, finance ---
+  - name: CAE
+    industry: Aerospace & Defence
+    type: workday
+    enabled: true
+    url: https://cae.wd3.myworkdayjobs.com/career
+    facets:
+      Country: [Canada]
+
+  - name: MDA Space
+    # Main Canadian board (the other two are UK and student postings).
+    industry: Aerospace & Defence
+    type: ukg
+    enabled: true
+    url: https://recruiting.ultipro.ca/MAC5000MCDW/JobBoard/664818ff-3594-4bec-9f30-3394e59e19f3/
+    countries: [CA]
+
+  - name: McGill University
+    # Staff roles only (no student, casual or academic postings). Locations are
+    # building names, so the city is added.
+    industry: Education
+    type: workday
+    enabled: true
+    url: https://mcgill.wd3.myworkdayjobs.com/mcgill_careers
+    facets:
+      Job Type: [Admin Regular, Admin Term (Fixed Term)]
+    location_hint: Montreal, QC
+
+  - name: University of Ottawa
+    # Staff roles only; ~900 of its postings are teaching assistant and academic.
+    industry: Education
+    type: workday
+    enabled: true
+    url: https://uottawa.wd3.myworkdayjobs.com/uOttawa_External_Career_Site
+    facets:
+      Job Type: [Admin Regular, Admin Term (Fixed Term), Admin Temporary on Admin Regular Assignment (Fixed Term)]
+    location_hint: Ottawa, ON
+
+  - name: University of Toronto
+    industry: Education
+    type: successfactors_search
+    enabled: true
+    url: https://jobs.utoronto.ca
+    location_hint: Toronto, ON
+
+  - name: Ontario Health
+    industry: Public Sector
+    type: workday
+    enabled: true
+    url: https://oh.wd3.myworkdayjobs.com/OH
+
+  - name: Bank of Canada
+    industry: Public Sector
+    type: successfactors_rss
+    enabled: true
+    url: https://careers.bankofcanada.ca
+    countries: [CA]
+
+  - name: BDC
+    industry: Banking
+    type: workday
+    enabled: true
+    url: https://bdc.wd10.myworkdayjobs.com/BDC_Careers
+
+  - name: Interac
+    industry: Banking
+    type: workday
+    enabled: true
+    url: https://interac.wd3.myworkdayjobs.com/Interac
+
+  - name: Ontario Teachers' Pension Plan
+    industry: Investment Management
+    type: workday
+    enabled: true
+    url: https://otppb.wd3.myworkdayjobs.com/OntarioTeachers_Careers
+    countries: [Canada]
+
+  - name: CPP Investments
+    # The careers page blocks scripts; the Workday site was found by testing tenant names.
+    industry: Investment Management
+    type: workday
+    enabled: true
+    url: https://cppib.wd10.myworkdayjobs.com/CPPInvestments
+    facets:
+      Location Country: [Canada]
+
+  # --- International ---
+  - name: NATO
+    # Vacancies across Europe and North America; older Taleo list format.
+    industry: Aerospace & Defence
+    type: taleo
+    mode: ftl
+    enabled: false
+    url: https://nato.taleo.net/careersection/2
+    # Off by default: NATO jobs are in Europe and the US. If you'd relocate,
+    # set enabled: true and add travel_ok: true and score_all: true.
+    scoring_note: >-
+      NATO civilian posts are open to citizens of NATO member countries, which
+      includes Canada. NATO's working languages are English and French;
+      treat French as required only if the posting requires it.
+
+  # --- Government of Canada ---
+  - name: GC Jobs
+    # Federal public service postings (Public Service Commission). Each posting
+    # states its official-language requirement; "Bilingual - imperative" means
+    # French is required.
+    industry: Public Sector
+    type: gcjobs
+    enabled: true
+
+  # --- Expansion 2026-10-22 (2): aviation, Crown corps, consulting, finance, health ---
+  - name: NAV CANADA
+    industry: Transportation
+    type: workday
+    enabled: true
+    url: https://navcanada.wd10.myworkdayjobs.com/NAV_Careers
+
+  - name: Farm Credit Canada
+    industry: Banking
+    type: workday
+    enabled: true
+    url: https://fccfac.wd3.myworkdayjobs.com/careers-carrieres
+    facets:
+      Job Type: [Permanent, Term (Fixed Term)]
+
+  - name: OLG
+    industry: Public Sector
+    type: workday
+    enabled: true
+    url: https://olg.wd3.myworkdayjobs.com/Careers
+
+  - name: Canada Post
+    # Large feed (~1,200), mostly delivery and plant jobs; priority keeps those to the local model.
+    industry: Public Sector
+    type: successfactors_rss
+    enabled: true
+    url: https://jobs.canadapost.ca
+    countries: [CA]
+
+  - name: Canadian Blood Services
+    industry: Health
+    type: successfactors_search
+    enabled: true
+    url: https://careers.blood.ca
+    countries: [CA]
+
+  - name: BDO Canada
+    industry: Consulting
+    type: workday
+    enabled: true
+    url: https://bdo.wd3.myworkdayjobs.com/BDO
+
+  - name: MNP
+    industry: Consulting
+    type: ukg
+    enabled: true
+    url: https://recruiting.ultipro.ca/MNP5000MNPL/JobBoard/062c8fba-7371-4cd7-9e8a-94a0b8019ffc/
+    countries: [CA]
+
+  - name: Fujitsu Canada
+    industry: IT Services & Tech
+    type: successfactors_unify
+    enabled: true
+    url: https://www.jobs.global.fujitsu.com
+    countries: [CA]
+
+  - name: Moneris
+    industry: Banking
+    type: workday
+    enabled: true
+    url: https://moneris.wd3.myworkdayjobs.com/Moneris
+
+  - name: PSP Investments
+    industry: Investment Management
+    type: workday
+    enabled: true
+    url: https://investpsp.wd3.myworkdayjobs.com/psp_careers
+    facets:
+      Job Type: [Permanent, Temporary - Long Term (Fixed Term)]
+    countries: [Canada]
+
+  - name: OMERS
+    industry: Investment Management
+    type: workday
+    enabled: true
+    url: https://omers.wd3.myworkdayjobs.com/Omers_External
+    countries: [Canada]
+
+  - name: Brookfield
+    industry: Investment Management
+    type: workday
+    enabled: true
+    url: https://brookfield.wd5.myworkdayjobs.com/Brookfield
+    countries: [Canada]
+
+  - name: Magna
+    # Canada only; plant "Operations" roles skipped (~560 worldwide).
+    industry: Manufacturing
+    type: workday
+    enabled: true
+    url: https://magna.wd3.myworkdayjobs.com/Magna
+    facets:
+      Location Country: [Canada]
+    facets_exclude:
+      Job Category: [Operations]
+
+  - name: Capital Power
+    industry: Utilities
+    type: workday
+    enabled: true
+    url: https://capitalpower.wd10.myworkdayjobs.com/External
+    countries: [Canada]   # also operates US plants
+
+  - name: ENMAX
+    industry: Utilities
+    type: workday
+    enabled: true
+    url: https://enmax.wd3.myworkdayjobs.com/enmaxcareers
+
+  # --- Expansion 2026-10-24: defence, Crown corps, municipal, exchange ---
+  - name: Telesat
+    # Ottawa satellite operator (Telesat Lightspeed); government/defence work.
+    # Its website blocks scripts, but its Lever board doesn't.
+    industry: Aerospace & Defence
+    type: lever
+    enabled: true
+    url: https://jobs.lever.co/telesat
+    countries: [CA]   # also posts sales roles in the UK, Australia, LATAM and Korea
+
+  - name: TMX Group
+    # TSX / Montreal Exchange. No Country facet; US and London jobs are dropped by country.
+    industry: Banking
+    type: workday
+    enabled: true
+    url: https://tmx.wd3.myworkdayjobs.com/en-US/TMX_Careers
+    countries: [Canada]
+
+  - name: CBC/Radio-Canada
+    # Crown corporation. Mix of English Services and French Services postings.
+    industry: Public Sector
+    type: workday
+    enabled: true
+    url: https://cbcrc.wd3.myworkdayjobs.com/CBC_Radio-Canada_Jobs
+    facets:
+      Location Country: [Canada]
+
+  - name: City of Toronto
+    # The listing shows no locations, so the city is added.
+    industry: Public Sector
+    type: successfactors_search
+    enabled: true
+    url: https://jobs.toronto.ca/jobsatcity
+    location_hint: Toronto, ON
+
+  - name: CMHC
+    # Crown corporation. Each job is in the feed twice (English and French).
+    # No `countries`: locations are bare city names, which the feed scraper would drop.
+    industry: Public Sector
+    type: successfactors_rss
+    enabled: true
+    url: https://careers.cmhc-schl.gc.ca

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Cover letter · Settings · Seek and Employ{% endblock %}
+{% block style %}
+.sample-preview { white-space: pre-wrap; font-size: 13.5px; line-height: 1.6; color: var(--ink-2);
+  max-height: 340px; overflow: auto; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); }
+.upload-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+{% endblock %}
+{% block body %}
+<header class="page-head">
+  <div>
+    <h1>Settings</h1>
+    <p>Each job page has a <b>Write cover letter</b> button. Your configured AI model writes the letter from the job posting, your resume and the sample letter below, then you download it as a Word file.</p>
+  </div>
+</header>
+{{ ui.settings_tabs(tabs, tab) }}
+{{ ui.notice(notice) }}
+{% if error %}{{ ui.notice(error, 'error') }}{% endif %}
+{% if not has_resume %}{{ ui.notice("Add your resume on the Profile page too: letters are written from it.", 'error') }}{% endif %}
+
+<section class="card">
+  <div class="form-section">
+    <h2>Sample cover letter</h2>
+    <p>A letter you've written before, in the style you want. New letters copy its structure, tone, length, header and sign-off, but not its content. Word, PDF, text or Markdown.</p>
+    {% if sample %}
+      <p class="small muted" style="margin-top:0">Current sample: <b>{{ sample_file }}</b> · {{ sample.split()|length }} words</p>
+      <div class="sample-preview">{{ sample }}</div>
+    {% else %}
+      <p class="small" style="margin-top:0"><b>No sample yet.</b> Upload one to turn on the Write cover letter button.</p>
+    {% endif %}
+    <form method="post" action="/settings/cover-letter/sample" enctype="multipart/form-data" class="upload-row" style="margin-top:14px">
+      <input type="file" name="file" accept="{{ accept }}" required>
+      <button class="btn">{{ 'Replace sample' if sample else 'Upload sample' }}</button>
+    </form>
+  </div>
+</section>
+
+<form method="post" action="/settings/cover-letter" class="card" style="margin-top:16px">
+  <div class="form-section">
+    <h2>How letters are written</h2>
+    <p>The AI only uses facts from your resume and sample letter, never invents experience, and keeps letters to one page.</p>
+    <div class="fields">
+      <div class="field wide">
+        <label for="f-instructions">Extra instructions <span class="muted small" style="font-weight:400">optional</span></label>
+        <textarea id="f-instructions" name="instructions" rows="5" placeholder="e.g. Professional and evidence-based. Mention that I bring hands-on technical skills as well as delivery experience.">{{ instructions }}</textarea>
+        <span class="help">Applied to every letter, on top of the built-in rules.</span>
+      </div>
+      <div class="field">
+        <label for="f-model">AI model</label>
+        <select id="f-model" name="model">
+          {% for value, label in models %}<option value="{{ value }}" {{ 'selected' if value == model }}>{{ label }}</option>{% endfor %}
+        </select>
+        <span class="help">Uses Gemini API (GEMINI_API_KEY) for Gemini models, or Claude Code CLI for Claude models.</span>
+      </div>
+    </div>
+  </div>
+  <div class="form-actions">
+    <a class="small" href="/settings/cover-letter">Discard changes</a>
+    <button class="btn btn-primary">Save</button>
+  </div>
+</form>
+{% endblock %}

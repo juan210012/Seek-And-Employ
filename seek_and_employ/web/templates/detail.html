@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}{{ job.title }} · Seek and Employ{% endblock %}
+{% block style %}
+.detail { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; margin-top: 20px; align-items: start; }
+.hero { padding: 24px; display: flex; gap: 24px; justify-content: space-between; flex-wrap: wrap; }
+.hero h1 { font-size: 25px; line-height: 1.25; margin: 4px 0 10px; }
+.hero-actions { display: flex; flex-direction: column; gap: 8px; min-width: 220px; }
+.hero-actions .btn { width: 100%; }
+.hero-actions .row-btns { display: flex; gap: 8px; }
+.hero-actions .row-btns form { flex: 1; }
+.fit { display: flex; gap: 18px; align-items: center; }
+.fit p { margin: 6px 0 0; color: var(--ink-2); }
+.apply-box { margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); }
+.pros-cons { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 18px; }
+.pros-cons h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 8px; }
+.pros-cons ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pros-cons li { display: flex; gap: 9px; color: var(--ink-2); font-size: 13.5px; }
+.pros-cons .pro .i { color: var(--good); margin-top: 1px; }
+.pros-cons .con .i { color: var(--serious); margin-top: 1px; }
+.description { white-space: pre-wrap; line-height: 1.65; color: var(--ink-2); font-size: 14.5px; max-width: 78ch; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; font-size: 13px; margin: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
+.timeline { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
+.timeline li { display: grid; grid-template-columns: 12px 1fr; gap: 10px; font-size: 13px; }
+.timeline .dot { margin-top: 6px; }
+.side-title { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; margin-bottom: 12px; }
+@media (max-width: 960px) { .detail { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .pros-cons { grid-template-columns: 1fr; } .hero-actions { min-width: 0; width: 100%; } }
+{% endblock %}
+{% block body %}
+{% set here = '/job/' ~ job.id ~ '?back=' ~ (back|urlencode) %}
+<a class="btn btn-sm" href="{{ back }}" style="border-color:transparent;padding-left:4px">{{ ui.icon("arrow-left", 15) }}Back</a>
+
+<section class="card hero" style="margin-top:10px">
+  <div style="min-width:0;flex:1 1 380px">
+    <div class="eyebrow">{{ job.source_name }} · {{ job.industry }}</div>
+    <h1>{{ job.title }}</h1>
+    <div class="job-meta" style="font-size:13.5px">
+      {% if job.location %}<span>{{ ui.icon("map-pin", 15) }}{{ job.location }}</span>{% endif %}
+      {% if job.work_mode and job.work_mode != 'unknown' %}<span>{{ ui.icon("building", 15) }}{{ job.work_mode|capitalize }}</span>{% endif %}
+      {% if job.salary_text %}<span>{{ job.salary_text }}</span>{% endif %}
+      {% if job.closing_date %}<span>{{ ui.icon("clock", 15) }}Closes {{ job.closing_date }}{% if job.days_left is not none and job.days_left >= 0 and job.status == 'open' %} ({{ 'today' if job.days_left == 0 else job.days_left ~ ' days' }}){% endif %}</span>{% endif %}
+    </div>
+    <div class="chips" style="margin-top:12px">
+      {% if job.is_new %}<span class="chip new">New</span>{% endif %}
+      {{ ui.reposted_chip(job, long=true) }}
+      {% if job.outdated %}<span class="chip" title="Scored with an earlier resume or prompt; it's queued to be scored again">{{ ui.icon("refresh", 12) }}Older score, rescore queued</span>{% endif %}
+      {% if job.status == 'closed' %}<span class="chip warn">Closed · {{ job.closed_reason|replace('_', ' ') }}</span>{% endif %}
+      {% if job.exclusion %}<span class="chip warn">{{ job.exclusion }}</span>{% endif %}
+      {% if job.french_requirement %}<span class="chip">French: {{ job.french_requirement }}</span>{% endif %}
+      {% if job.seniority_fit %}<span class="chip">Seniority: {{ job.seniority_fit|replace('_', ' ') }}</span>{% endif %}
+      {% if job.role_family %}<span class="chip">{{ job.role_family|replace('_', ' ')|capitalize }}</span>{% endif %}
+    </div>
+  </div>
+  <div class="hero-actions">
+    <a class="btn btn-primary btn-lg" href="{{ job.url }}" target="_blank" rel="noopener">Apply on {{ job.source_name }} site{{ ui.icon("external", 16) }}</a>
+    {% if not job.applied %}
+    <form method="post" action="/job/{{ job.id }}/toggle/applied">
+      <input type="hidden" name="back" value="{{ here }}">
+      <button class="btn btn-lg" style="width:100%">{{ ui.icon("check", 16) }}I applied</button>
+    </form>
+    {% endif %}
+    <div class="row-btns">
+      <form method="post" action="/job/{{ job.id }}/toggle/starred" data-async>
+        <input type="hidden" name="back" value="{{ here }}">
+        <button class="btn toggle-applied" aria-pressed="{{ 'true' if job.starred else 'false' }}" data-on="Saved" data-off="Save">{{ ui.icon("star", 15) }}<span data-label>{{ 'Saved' if job.starred else 'Save' }}</span></button>
+      </form>
+      <form method="post" action="/job/{{ job.id }}/toggle/hidden" data-async>
+        <input type="hidden" name="back" value="{{ here }}">
+        <button class="btn toggle-applied" aria-pressed="{{ 'true' if job.hidden else 'false' }}" data-on="Hidden" data-off="Not for me">{{ ui.icon("eye-off", 15) }}<span data-label>{{ 'Hidden' if job.hidden else 'Not for me' }}</span></button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<div class="detail">
+  <div class="stack">
+    <section class="card card-pad">
+      {% if job.score is not none %}
+      <div class="fit">
+        {{ ui.score_ring(job, 84) }}
+        <div>
+          <span class="verdict v-{{ job.verdict }}" style="font-size:13px;text-transform:none">{{ job.verdict|capitalize }} fit</span>
+          <p>{{ job.summary }}</p>
+        </div>
+      </div>
+      {% if job.apply_priority is defined %}
+      <div class="apply-box">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">{{ ui.priority_pill(job) }}<span class="small ink-2">Apply-next priority, out of 100</span></div>
+        <div class="chips" style="margin-top:8px">{% for label, pts in job.apply_reasons %}<span class="chip">{{ label }} <b class="num">+{{ pts }}</b></span>{% endfor %}</div>
+      </div>
+      {% elif not job.applied and job.status == 'open' and job.score is not none and job.score < min_fit %}
+      <p class="small muted" style="margin:12px 0 0">Not ranked for applying: fit is below {{ min_fit }}.</p>
+      {% endif %}
+      {% if job.strengths or job.gaps %}
+      <div class="pros-cons">
+        {% if job.strengths %}<div><h3>Why you fit</h3><ul>{% for x in job.strengths %}<li class="pro">{{ ui.icon("check-circle", 16) }}<span>{{ x }}</span></li>{% endfor %}</ul></div>{% endif %}
+        {% if job.gaps %}<div><h3>Watch out for</h3><ul>{% for x in job.gaps %}<li class="con">{{ ui.icon("minus-circle", 16) }}<span>{{ x }}</span></li>{% endfor %}</ul></div>{% endif %}
+      </div>
+      {% endif %}
+      {% else %}
+      <div class="fit">{{ ui.score_ring(job, 64) }}<div><b>Not scored yet</b><p>{{ (job.priority or 'low')|capitalize }} priority in the scoring queue.{% if job.priority_reason %} {{ job.priority_reason }}{% endif %}</p></div></div>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Job description</h2></div>
+      <div class="card-body description">{{ job.description_text or 'No description was captured for this posting.' }}</div>
+    </section>
+  </div>
+
+  <aside class="stack">
+    <section class="card card-pad">
+      <div class="side-title">Your application</div>
+      {% if job.applied %}
+        <form method="post" action="/job/{{ job.id }}/stage" class="stage-select">
+          <input type="hidden" name="back" value="{{ here }}">
+          <span class="dot st-{{ job.stage or 'applied' }}"></span>
+          <select name="stage" data-submit-on-change aria-label="Application status" style="flex:1">
+            {% for key, label in STAGES.items() %}<option value="{{ key }}" {{ 'selected' if key == (job.stage or 'applied') }}>{{ label }}</option>{% endfor %}
+          </select>
+        </form>
+        <ul class="timeline">
+          {% for e in events %}
+          <li>
+            <span class="dot st-{{ e.detail if e.kind == 'stage' else 'applied' if e.kind == 'applied' else 'withdrawn' }}"></span>
+            <div>
+              <b>{% if e.kind == 'applied' %}Applied{% elif e.kind == 'unapplied' %}Unmarked as applied{% else %}{{ STAGES.get(e.detail, e.detail) }}{% endif %}</b>
+              <div class="small muted">{{ e.at[:10] }} at {{ e.at[11:16] }}</div>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        <form method="post" action="/job/{{ job.id }}/toggle/applied" style="margin-top:14px">
+          <input type="hidden" name="back" value="{{ here }}">
+          <button class="btn btn-sm" style="border-color:transparent;color:var(--muted);padding-left:0">Undo "applied"</button>
+        </form>
+      {% else %}
+        <p class="ink-2" style="margin:0">You haven't applied yet. After you submit on the employer's site, press <b>I applied</b> to start tracking it.</p>
+      {% endif %}
+    </section>
+
+    <section class="card card-pad">
+      <div class="side-title">Cover letter</div>
+      {% if has_sample %}
+      <form method="post" action="/job/{{ job.id }}/cover-letter" id="cover-letter-form">
+        <button class="btn" style="width:100%" data-label="Write cover letter">{{ ui.icon("file-text", 15) }}<span>Write cover letter</span></button>
+      </form>
+      <p class="small muted" style="margin:8px 0 0" id="cover-letter-status">The AI assistant writes it from this posting, your resume and your sample letter, then it downloads as a Word file.</p>
+      {% else %}
+      <p class="ink-2" style="margin:0">Upload a sample cover letter in <a href="/settings/cover-letter">Settings › Cover letter</a> to write tailored letters here.</p>
+      {% endif %}
+      {% if letters %}
+      <ul class="small" style="list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px">
+        {% for l in letters %}<li><a href="/cover-letters/{{ l.id }}">{{ ui.icon("download", 13) }} {{ l.created_at[:10] }} at {{ l.created_at[11:16] }}</a>{% if l.model %} <span class="muted">· {{ l.model }}</span>{% endif %}</li>{% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+
+    <section class="card card-pad">
+      <div class="side-title">Notes</div>
+      <form method="post" action="/job/{{ job.id }}/notes" data-async>
+        <input type="hidden" name="back" value="{{ here }}">
+        <textarea name="notes" rows="5" placeholder="Contacts, referral, interview prep…">{{ job.notes or '' }}</textarea>
+        <button class="btn btn-sm" style="margin-top:8px">Save notes</button>
+      </form>
+    </section>
+
+    <section class="card card-pad">
+      <div class="side-title">Details</div>
+      <dl class="facts">
+        {% if job.employment_type %}<dt>Type</dt><dd>{{ job.employment_type }}</dd>{% endif %}
+        {% if job.department %}<dt>Team</dt><dd>{{ job.department }}</dd>{% endif %}
+        <dt>Posted</dt><dd>{{ job.posted_date or '–' }}</dd>
+        <dt>Closes</dt><dd>{{ job.closing_date or 'Not stated' }}{% if job.closing_date_source %} <span class="muted">({{ job.closing_date_source }})</span>{% endif %}</dd>
+        <dt>First seen</dt><dd>{{ job.first_seen_at[:10] }}</dd>
+        {% if job.reopened_at %}<dt>{{ 'Reposted' if job.reopened_from == 'expired' else 'Back online' }}</dt><dd>{{ job.reopened_at[:10] }}{% if job.previous_closing_date %} <span class="muted">(deadline was {{ job.previous_closing_date }})</span>{% endif %}{% if job.reopen_count > 1 %} · {{ job.reopen_count }} times{% endif %}</dd>{% endif %}
+        <dt>Last seen</dt><dd>{{ job.last_seen_at[:10] }}</dd>
+        {% if job.model %}<dt>Scored</dt><dd>{{ job.scored_at[:10] }} by {{ 'local model ' ~ job.model[7:] if job.model.startswith('ollama:') else 'Claude (' ~ job.model ~ ')' }}, prompt {{ job.prompt_version }}</dd>{% endif %}
+      </dl>
+    </section>
+  </aside>
+</div>
+<script>
+(() => {
+  const form = document.getElementById('cover-letter-form');
+  if (!form) return;
+  const status = document.getElementById('cover-letter-status');
+  const button = form.querySelector('button');
+  const label = button.querySelector('span');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    button.disabled = true;
+    label.textContent = 'Writing… (about a minute)';
+    status.textContent = 'Claude is writing your letter. Keep this page open.';
+    try {
+      const r = await fetch(form.action, { method: 'POST' });
+      if (!r.ok) {
+        const body = await r.json().catch(() => ({}));
+        throw new Error(body.error || 'Something went wrong (' + r.status + ').');
+      }
+      const blob = await r.blob();
+      const disposition = r.headers.get('Content-Disposition') || '';
+      const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+      const name = match ? decodeURIComponent(match[1]) : 'Cover letter.docx';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      status.textContent = 'Downloaded: ' + name + '. Read it over before sending.';
+      setTimeout(() => location.reload(), 1500);
+    } catch (err) {
+      status.textContent = err.message;
+      status.style.color = 'var(--serious)';
+    } finally {
+      button.disabled = false;
+      label.textContent = button.dataset.label;
+    }
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Settings · Seek and Employ{% endblock %}
+{% block body %}
+<header class="page-head">
+  <div>
+    <h1>Settings</h1>
+    <p>Changes are saved to settings.yaml, with its comments kept, and take effect on the next run.</p>
+  </div>
+</header>
+{{ ui.settings_tabs(tabs, tab) }}
+{{ ui.notice(notice) }}
+{% if errors %}{{ ui.notice("Some fields need fixing before this can be saved.", 'error') }}{% endif %}
+
+<form method="post" class="card">
+  {% for section in sections %}
+  <div class="form-section" id="{{ section.title|lower|replace(' ', '-') }}">
+    <h2>{{ section.title }}</h2>
+    {% if section.desc %}<p>{{ section.desc }}</p>{% endif %}
+    <div class="fields">
+      {% for f in section.fields %}
+      {% set v = values[f.key] %}
+      <div class="field {{ 'wide' if f.kind == 'list' }} {{ 'invalid' if errors[f.key] }}">
+        {% if f.kind == 'checks' %}
+          <span class="label">{{ f.label }}</span>
+          <div class="checks">
+            {% for value, label in f.options %}
+            <label class="toggle-chip"><input type="checkbox" name="{{ f.key }}" value="{{ value }}" {{ 'checked' if v and value in v }}>{{ label }}</label>
+            {% endfor %}
+          </div>
+        {% else %}
+          <label for="f-{{ f.key }}">{{ f.label }}{% if f.kind == 'list' and v is not string %} <span class="muted small" style="font-weight:400">{{ (v or [])|length }} entries</span>{% endif %}</label>
+          {% if f.kind == 'select' %}
+          <select id="f-{{ f.key }}" name="{{ f.key }}">
+            {% for value, label in f.options %}<option value="{{ value }}" {{ 'selected' if v == value }}>{{ label }}</option>{% endfor %}
+          </select>
+          {% elif f.kind == 'list' %}
+          <textarea id="f-{{ f.key }}" name="{{ f.key }}" rows="{{ [[(v or [])|length, 5]|max, 14]|min if v is not string else 8 }}" class="code">{{ v if v is string else (v or [])|join('\n') }}</textarea>
+          {% else %}
+          <input id="f-{{ f.key }}" name="{{ f.key }}" type="{{ 'text' if f.kind == 'text' else 'number' }}"
+                 {% if f.kind == 'float' %}step="any"{% endif %}
+                 {% if f.min is defined %}min="{{ f.min }}"{% endif %} {% if f.max is defined %}max="{{ f.max }}"{% endif %}
+                 value="{{ v if v is not none else '' }}">
+          {% endif %}
+        {% endif %}
+        {% if errors[f.key] %}<span class="err">{{ errors[f.key] }}</span>{% endif %}
+        {% if f.help %}<span class="help">{{ f.help }}</span>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+  <div class="form-actions">
+    <a class="small" href="{{ request.url.path }}">Discard changes</a>
+    <button class="btn btn-primary">Save settings</button>
+  </div>
+</form>
+{% endblock %}

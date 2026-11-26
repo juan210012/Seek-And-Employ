@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Scoring prompt · Seek and Employ{% endblock %}
+{% block style %}
+.prompt-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.ph-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.ph { font: 12px ui-monospace, Menlo, monospace; background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--ink); padding: 3px 8px; border-radius: 7px; cursor: pointer; }
+.ph:hover { border-color: var(--accent); color: var(--accent-ink); }
+.preview-tabs { display: flex; gap: 2px; margin-bottom: 12px; }
+.preview-tabs button { font: inherit; font-size: 12.5px; font-weight: 550; border: 0; background: none; color: var(--ink-2);
+                       padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+.preview-tabs button[aria-selected="true"] { background: var(--surface-2); color: var(--ink); }
+.schema { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; margin: 0; }
+.schema dt { font: 12.5px ui-monospace, Menlo, monospace; color: var(--ink); }
+.schema dd { margin: 0; color: var(--ink-2); }
+@media (max-width: 1080px) { .prompt-grid { grid-template-columns: minmax(0, 1fr); } }
+{% endblock %}
+{% block body %}
+<header class="page-head">
+  <div>
+    <h1>Settings</h1>
+    <p>The instructions every job is scored with. Your profile and resume are filled in where the placeholders are.</p>
+  </div>
+</header>
+{{ ui.settings_tabs(tabs, tab) }}
+{{ ui.notice(notice) }}
+{% for e in errors %}{{ ui.notice(e, 'error') }}{% endfor %}
+
+<div class="prompt-grid">
+  <form method="post" class="card" id="prompt-form">
+    <div class="form-section">
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
+        <h2>Prompt template</h2>
+        <span class="chips">
+          <span class="chip {{ 'new' if is_custom }}">{{ 'Customised' if is_custom else 'Built-in default' }}</span>
+          <span class="chip" title="Stored with each score">Version {{ version }}</span>
+        </span>
+      </div>
+      <p>Click a placeholder to insert it at the cursor. {resume} is required.</p>
+      <div class="ph-list">
+        {% for name, desc in placeholders.items() %}<button type="button" class="ph" data-ph="{{ '{' ~ name ~ '}' }}" title="{{ desc }}">{{ '{' ~ name ~ '}' }}</button>{% endfor %}
+      </div>
+      <textarea name="template" id="template" rows="30" class="code" spellcheck="false" style="margin-top:12px;width:100%">{{ template }}</textarea>
+    </div>
+    <div class="form-section">
+      <h2>Apply changes to</h2>
+      <div style="margin-top:12px">{{ ui.scope_choice(work) }}</div>
+      {% if kept_since %}<p class="small" style="margin-top:10px">Scores made before {{ kept_since[:16]|replace('T', ' ') }} are being kept from an earlier change.</p>{% endif %}
+    </div>
+    <div class="form-actions">
+      {% if is_custom %}<button class="btn" name="action" value="reset" style="margin-right:auto"
+        onclick="return confirm('Replace your template with the built-in default?')">{{ ui.icon("refresh", 15) }}Reset to default</button>{% endif %}
+      <a class="small" href="/settings/prompt">Discard changes</a>
+      <button class="btn btn-primary" name="action" value="save">Save prompt</button>
+    </div>
+  </form>
+
+  <section class="card">
+    <div class="card-head"><h2>What the model receives</h2><span class="small muted" id="preview-size"></span></div>
+    <div class="card-body">
+      <div class="preview-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected="true" data-pane="p-system">Instructions</button>
+        <button type="button" role="tab" aria-selected="false" data-pane="p-job">Each job</button>
+        <button type="button" role="tab" aria-selected="false" data-pane="p-schema">What it returns</button>
+      </div>
+      <div id="p-system" class="pane">
+        <p class="small ink-2" style="margin:0 0 10px">Updates as you type. This is sent once per job, with your profile and resume filled in.</p>
+        <pre class="code" id="preview" style="max-height:760px"></pre>
+      </div>
+      <div id="p-job" class="pane" hidden>
+        <p class="small ink-2" style="margin:0 0 10px">Then the job itself, as one message. Example from a recent high-priority job:</p>
+        <pre class="code" style="max-height:760px">{{ example_job }}</pre>
+      </div>
+      <div id="p-schema" class="pane" hidden>
+        <p class="small ink-2" style="margin:0 0 12px">The model must answer in this shape. It's fixed, because the app depends on these fields. The score sets the verdict: 85+ strong, 70+ good, 55+ possible, 40+ stretch, below 40 poor.</p>
+        <dl class="schema">
+          {% for name, kinds in schema_fields %}<dt>{{ name }}</dt><dd>{{ kinds|join(' · ') }}</dd>{% endfor %}
+        </dl>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script id="values" type="application/json">{{ values_json|safe }}</script>
+<script>
+(() => {
+  const values = JSON.parse(document.getElementById('values').textContent);
+  const ta = document.getElementById('template');
+  const out = document.getElementById('preview');
+  const size = document.getElementById('preview-size');
+  const render = () => {
+    const text = ta.value.replace(/\{(\w+)\}/g, (m, k) => k in values ? values[k] : m);
+    out.textContent = text;
+    size.textContent = `~${Math.round(text.length / 4).toLocaleString()} tokens`;
+  };
+  ta.addEventListener('input', render);
+  render();
+  document.querySelectorAll('.ph').forEach(b => b.addEventListener('click', () => {
+    const s = ta.selectionStart, e = ta.selectionEnd;
+    ta.setRangeText(b.dataset.ph, s, e, 'end'); ta.focus(); render();
+  }));
+  document.querySelectorAll('.preview-tabs button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.preview-tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
+    document.querySelectorAll('.pane').forEach(p => p.hidden = p.id !== b.dataset.pane);
+  }));
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,109 @@
+{% macro icon(name, size=18) -%}
+<svg class="i" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ ICONS[name]|safe }}</svg>
+{%- endmacro %}
+
+{# Circular fit score; the arc length is the score out of 100. #}
+{% macro score_ring(job, size=46) -%}
+{% if job.score is not none %}
+<span class="ring v-{{ job.verdict }}" style="--size:{{ size }}px" title="Fit {{ job.score }}/100 · {{ job.verdict }}{{ ' · scored by local model' if job.model and job.model.startswith('ollama:') }}">
+  <svg viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="15.9155"/><circle class="arc" cx="18" cy="18" r="15.9155" stroke-dasharray="{{ job.score }} 100"/></svg>
+  <b>{{ job.score }}</b>
+</span>
+{% else %}
+<span class="ring empty" style="--size:{{ size }}px" title="Not scored yet">
+  <svg viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="15.9155"/></svg>
+  <b>–</b>
+</span>
+{% endif %}
+{%- endmacro %}
+
+{% macro stage_chip(stage) -%}
+{% set s = stage or 'applied' %}
+<span class="chip"><span class="dot st-{{ s }}"></span>{{ STAGES[s] }}</span>
+{%- endmacro %}
+
+{% macro ago(days) -%}
+{% if days is none %}{% elif days == 0 %}today{% elif days == 1 %}yesterday{% else %}{{ days }} days ago{% endif %}
+{%- endmacro %}
+
+{# Star / applied / hide controls that update in place. #}
+{% macro job_actions(j, back, compact=false) -%}
+<div class="job-actions">
+  <form method="post" action="/job/{{ j.id }}/toggle/starred" data-async>
+    <input type="hidden" name="back" value="{{ back }}">
+    <button class="icon-btn toggle-star" aria-pressed="{{ 'true' if j.starred else 'false' }}"
+            title="{{ 'Saved' if j.starred else 'Save for later' }}" data-tip-on="Saved" data-tip-off="Save for later">
+      {{ icon("star") }}<span class="sr-only">Save</span></button>
+  </form>
+  <form method="post" action="/job/{{ j.id }}/toggle/hidden" data-async>
+    <input type="hidden" name="back" value="{{ back }}">
+    <button class="icon-btn toggle-hide" aria-pressed="{{ 'true' if j.hidden else 'false' }}"
+            title="{{ 'Unhide' if j.hidden else 'Not interested' }}" data-tip-on="Unhide" data-tip-off="Not interested">
+      {{ icon("eye-off") }}<span class="sr-only">Hide</span></button>
+  </form>
+  <form method="post" action="/job/{{ j.id }}/toggle/applied" data-async>
+    <input type="hidden" name="back" value="{{ back }}">
+    <button class="btn btn-sm toggle-applied" aria-pressed="{{ 'true' if j.applied else 'false' }}"
+            data-on="Applied" data-off="Mark applied" style="margin-left:6px">
+      {{ icon("check", 15) }}<span data-label>{{ 'Applied' if j.applied else 'Mark applied' }}</span></button>
+  </form>
+</div>
+{%- endmacro %}
+
+{# Compact row for dashboard lists. #}
+{% macro mini_row(j, back) -%}
+<div class="row">
+  {{ score_ring(j, 38) }}
+  <div class="row-main">
+    <a class="row-title" href="/job/{{ j.id }}?back={{ back|urlencode }}">{{ j.title }}</a>
+    <div class="row-sub">{{ j.source_name }}{% if j.location %} · {{ j.location }}{% endif %}</div>
+  </div>
+  {{ caller() }}
+</div>
+{%- endmacro %}
+
+
+{# How a change that affects scoring is applied: keep existing scores or rescore. #}
+{% macro scope_choice(work) -%}
+<div class="choice" role="radiogroup" aria-label="Apply this change to">
+  <label><input type="radio" name="scope" value="new" checked>
+    <b>New jobs only</b>
+    <span class="small">Keep every current score. Jobs found from now on are scored with the change.</span></label>
+  <label><input type="radio" name="scope" value="rescore">
+    <b>Rescore every open job</b>
+    <span class="small">Queues {{ '{:,}'.format(work.primary) }} jobs for the primary AI model and {{ '{:,}'.format(work.local) }} for the local model{% if work.local %} (about {{ work.local_hours }} hours of local scoring){% endif %}. Current scores stay visible until each job is redone.</span></label>
+</div>
+{%- endmacro %}
+
+{% macro settings_tabs(tabs, active) -%}
+<nav class="tabs" aria-label="Settings sections">
+  {% for key, label, href in tabs %}<a href="{{ href }}" class="{{ 'on' if key == active }}">{{ label }}</a>{% endfor %}
+</nav>
+{%- endmacro %}
+
+{% macro notice(text, kind='') -%}
+{% if text %}<div class="notice {{ kind }}" role="status">{{ icon("alert" if kind == 'error' else "info" if kind == 'info' else "check-circle", 17) }}<div>{{ text }}</div></div>{% endif %}
+{%- endmacro %}
+
+
+{# A closed job that came back. Expired + new deadline = re-posted, often unfilled. #}
+{% macro reposted_chip(j, long=false) -%}
+{% if j.reposted %}
+{% if j.reopened_from == 'expired' %}
+<span class="chip repost" title="Its deadline{{ ' of ' ~ j.previous_closing_date if j.previous_closing_date }} passed and the employer re-posted it{{ ' with a new deadline of ' ~ j.closing_date if j.closing_date }} on {{ j.reopened_at[:10] }}. A re-posted role often wasn't filled.">{{ icon("refresh", 12) }}{% if j.reposted_after_applying %}Reposted after you applied{% else %}Reposted{% endif %}{{ ' ×' ~ j.reopen_count if j.reopen_count > 1 }}{% if long and j.previous_closing_date %} · deadline was {{ j.previous_closing_date }}{% endif %}</span>
+{% else %}
+<span class="chip repost" title="It disappeared from the employer's listing and its link stopped working, then came back on {{ j.reopened_at[:10] }}. Could be a temporary takedown or a glitch on their site.">{{ icon("refresh", 12) }}Back online{{ ' ×' ~ j.reopen_count if j.reopen_count > 1 }}</span>
+{% endif %}
+{% endif %}
+{%- endmacro %}
+
+
+{# Apply-next priority: a pill with the number, and the reasons as a short line. #}
+{% macro priority_pill(j) -%}
+{% if j.apply_priority is defined %}<span class="prio" title="Apply-next priority: {% for label, pts in j.apply_reasons %}{{ label }} +{{ pts }}{{ ', ' if not loop.last }}{% endfor %}">{{ icon("target", 13) }}Priority {{ j.apply_priority }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro why_now(j) -%}
+{% set extra = j.apply_reasons[1:] if j.apply_reasons is defined else [] %}
+{% if extra %}<div class="why-now"><b>Why now:</b> {% for label, pts in extra %}{{ label }}{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}
+{%- endmacro %}

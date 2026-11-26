@@ -1,0 +1,49 @@
+# Python & environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Secrets & environment variables
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+token*.json
+
+# Personal / sensitive job-search data (NEVER commit)
+resumes/*
+!resumes/.keep
+cover_letters/*
+!cover_letters/.keep
+extras/*.md
+!extras/*TEMPLATE*.md
+scoring_prompt.md
+
+# Local database, exports, and logs
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+job-search-log-*.csv
+logs/*
+!logs/.keep
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.tmp
+settings.yaml.tmp
