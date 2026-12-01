@@ -18,11 +18,12 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from ..db import now_iso
 from ..scoring.prompt import ROLE_FAMILIES, prompt_version
 from ..scoring.scorer import keep_scores_before
-from . import account, cover_letters, ranking, reporting, state
+from . import account, capture, cover_letters, ranking, reporting, state
 from .state import cfg, templates
 
 app = FastAPI(title="Seek and Employ")
 app.include_router(account.router)
+app.include_router(capture.router)
 app.include_router(cover_letters.router)
 
 PAGE_SIZE = 40
@@ -34,14 +35,62 @@ def daily_goal() -> int | None:
 # Why a scored job is excluded from Matches, given the candidate's constraints.
 EXCLUSION_SQL = """
 CASE
+  WHEN j.excluded_reason = 'company' THEN 'Blacklisted company'
   WHEN j.excluded_reason = 'country' THEN 'Outside Canada'
   WHEN j.excluded_reason = 'location' THEN 'Outside your area (pre-filter)'
+  WHEN j.excluded_reason = 'experience' THEN 'Experience requirement too high'
   WHEN sc.french_requirement = 'required' THEN 'French required'
   WHEN json_extract(src.config_json, '$.travel_ok') THEN NULL
   WHEN sc.work_mode = 'onsite' THEN 'On-site only'
   WHEN sc.location_fit = 'out_of_range' AND sc.work_mode <> 'remote' THEN 'Outside your area'
 END
 """
+
+
+def _blocked_companies() -> list[str]:
+    raw = (cfg().get("filters") or {}).get("blocked_companies") or []
+    return [str(x).strip().lower() for x in raw if str(x).strip()]
+
+
+def _default_max_age_days() -> int:
+    raw = (cfg().get("filters") or {}).get("max_age_days")
+    try:
+        return max(0, int(raw)) if raw is not None else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _not_blocked_sql() -> tuple[str, list]:
+    """SQL predicate + params excluding jobs matching filters.blocked_companies."""
+    blocked = _blocked_companies()
+    if not blocked:
+        return "1", []
+    parts, params = [], []
+    for name in blocked:
+        parts.append("(lower(COALESCE(company, '')) NOT LIKE ? AND lower(COALESCE(source_name, '')) NOT LIKE ?)")
+        like = f"%{name}%"
+        params.extend([like, like])
+    return " AND ".join(parts), params
+
+
+def _blocked_any_sql() -> tuple[str, list]:
+    """SQL predicate + params matching jobs from filters.blocked_companies."""
+    blocked = _blocked_companies()
+    if not blocked:
+        return "0", []
+    parts, params = [], []
+    for name in blocked:
+        parts.append("(lower(COALESCE(company, '')) LIKE ? OR lower(COALESCE(source_name, '')) LIKE ?)")
+        like = f"%{name}%"
+        params.extend([like, like])
+    return "(" + " OR ".join(parts) + ")", params
+
+
+def _age_cutoff_sql(days: int) -> tuple[str, list]:
+    if not days or days <= 0:
+        return "1", []
+    cutoff = (date.today() - timedelta(days=days)).isoformat()
+    return "COALESCE(posted_date, substr(first_seen_at, 1, 10)) >= ?", [cutoff]
 
 BASE_SQL = f"""
 SELECT j.*, src.name AS source_name,
@@ -76,10 +125,24 @@ def view_condition(view: str) -> str:
     return ranking.eligible_sql(cfg()) if view == "next" else VIEWS[view][1]
 
 
-def ranked(where: str, params: list, sstate) -> list[dict]:
+def ranked(where: str, params: list, sstate, max_age_days: int | None = None) -> list[dict]:
     """Rankable jobs matching `where`, best apply-next priority first."""
+    clauses = [ranking.eligible_sql(cfg())]
+    all_params: list = []
+    nb_sql, nb_params = _not_blocked_sql()
+    if nb_sql != "1":
+        clauses.append(nb_sql)
+        all_params.extend(nb_params)
+    age_days = _default_max_age_days() if max_age_days is None else max_age_days
+    age_sql, age_params = _age_cutoff_sql(age_days)
+    if age_sql != "1":
+        clauses.append(age_sql)
+        all_params.extend(age_params)
+    if where and where != "1":
+        clauses.append(f"({where})")
+        all_params.extend(params)
     rows = state.db.conn.execute(
-        f"SELECT * FROM ({BASE_SQL}) WHERE {ranking.eligible_sql(cfg())} AND {where}", params)
+        f"SELECT * FROM ({BASE_SQL}) WHERE {' AND '.join(clauses)}", all_params)
     return ranking.rank([decorate(r, sstate) for r in rows], cfg())
 
 
@@ -135,6 +198,17 @@ def decorate(row, scoring: tuple | None = None) -> dict:
     job["days_since_applied"] = None
     if job["applied_at"]:
         job["days_since_applied"] = (today - date.fromisoformat(job["applied_at"][:10])).days
+    job["posted_days_ago"] = None
+    if job.get("posted_date"):
+        try:
+            job["posted_days_ago"] = (today - date.fromisoformat(job["posted_date"][:10])).days
+        except ValueError:
+            pass
+    if not job["exclusion"]:
+        comp = (job.get("company") or "").lower()
+        src = (job.get("source_name") or "").lower()
+        if any(b in comp or b in src for b in _blocked_companies()):
+            job["exclusion"] = "Blacklisted company"
     return job
 
 
@@ -197,15 +271,16 @@ def dashboard(request: Request, range: int = 30):
     y_max = reporting.nice_max(max([d["n"] for d in days] + [daily_goal() or 0, 1]))
 
     matches = VIEWS["matches"][1]
+    nb_sql, nb_params = _not_blocked_sql()
     apply_next = ranked("1", [], sstate)
     new_match_count = state.db.conn.execute(
-        f"SELECT COUNT(*) FROM ({BASE_SQL}) WHERE {matches} AND first_seen_at >= ? AND score >= 40",
-        (new_cutoff(),)).fetchone()[0]
+        f"SELECT COUNT(*) FROM ({BASE_SQL}) WHERE {matches} AND {nb_sql} AND first_seen_at >= ? AND score >= 40",
+        (*nb_params, new_cutoff())).fetchone()[0]
     closing = [decorate(r, sstate) for r in state.db.conn.execute(
-        f"""SELECT * FROM ({BASE_SQL}) WHERE {matches} AND NOT applied
+        f"""SELECT * FROM ({BASE_SQL}) WHERE {matches} AND {nb_sql} AND NOT applied
               AND closing_date BETWEEN ? AND ? AND (score >= 40 OR starred)
             ORDER BY closing_date, score DESC LIMIT 5""",
-        (today.isoformat(), (today + timedelta(days=7)).isoformat()))]
+        (*nb_params, today.isoformat(), (today + timedelta(days=7)).isoformat()))]
     follow_ups = [decorate(r, sstate) for r in state.db.conn.execute(
         f"""SELECT * FROM ({BASE_SQL}) WHERE applied AND COALESCE(stage, 'applied') = 'applied'
               AND applied_at <= ? ORDER BY applied_at LIMIT 5""",
@@ -225,49 +300,98 @@ def dashboard(request: Request, range: int = 30):
 def job_list(request: Request, view: str = "next", q: str = "", min_score: str = "",
              source: str = "", role: str = "", sort: str = "score", new: str = "",
              work: str = "", loc: str = "", closes: str = "", hide_applied: str = "",
-             industry: str = "", priority: str = "", reposted: str = "", page: int = 1):
+             industry: str = "", priority: str = "", reposted: str = "",
+             max_age: str = "", page: int = 1):
     if view not in VIEWS:
         view = "next"
-    where, params = [view_condition(view)], []
+    default_age = _default_max_age_days()
+    # On primary discovery views, apply settings default max_age unless user explicitly picks "all" or a value.
+    if max_age == "all":
+        effective_age = 0
+        age_select = "all"
+    elif max_age.isdigit():
+        effective_age = int(max_age)
+        age_select = max_age
+    elif view in ("next", "matches", "unscored") and default_age > 0:
+        effective_age = default_age
+        age_select = str(default_age)
+    else:
+        effective_age = 0
+        age_select = "all"
+
+    where, params = [], []
+    nb_sql, nb_params = _not_blocked_sql()
+    blk_sql, blk_params = _blocked_any_sql()
+
+    if view == "excluded":
+        # Include dynamically blacklisted companies in Excluded too.
+        base_cond = view_condition(view)
+        if blk_sql != "0":
+            where.append(f"(({base_cond}) OR (status = 'open' AND NOT hidden AND {blk_sql}))")
+            params.extend(blk_params)
+        else:
+            where.append(base_cond)
+    else:
+        where.append(view_condition(view))
+        if view in ("next", "matches", "unscored") and nb_sql != "1":
+            where.append(nb_sql)
+            params.extend(nb_params)
+
+    age_sql, age_params = _age_cutoff_sql(effective_age)
+    if age_sql != "1":
+        where.append(age_sql)
+        params.extend(age_params)
+
+    user_filters = []
+    user_params = []
     if q:
-        where.append("(title LIKE ? OR description_text LIKE ? OR location LIKE ?)")
-        params += [f"%{q}%"] * 3
+        q_stripped = q.strip().lstrip("#")
+        if q_stripped.isdigit():
+            user_filters.append("(id = ? OR title LIKE ? OR description_text LIKE ? OR location LIKE ?)")
+            user_params += [int(q_stripped), f"%{q}%", f"%{q}%", f"%{q}%"]
+        else:
+            user_filters.append("(title LIKE ? OR description_text LIKE ? OR location LIKE ? OR company LIKE ?)")
+            user_params += [f"%{q}%"] * 4
     if min_score.isdigit():
-        where.append("score >= ?")
-        params.append(int(min_score))
+        user_filters.append("score >= ?")
+        user_params.append(int(min_score))
     if source:
-        where.append("source_name = ?")
-        params.append(source)
+        user_filters.append("source_name = ?")
+        user_params.append(source)
     if role:
-        where.append("role_family = ?")
-        params.append(role)
+        user_filters.append("role_family = ?")
+        user_params.append(role)
     if new:
-        where.append("first_seen_at >= ?")
-        params.append(new_cutoff())
+        user_filters.append("first_seen_at >= ?")
+        user_params.append(new_cutoff())
     if priority in ("high", "medium", "low"):
-        where.append("COALESCE(priority, 'low') = ?")
-        params.append(priority)
+        user_filters.append("COALESCE(priority, 'low') = ?")
+        user_params.append(priority)
     if industry:
-        where.append("industry = ?")
-        params.append(industry)
+        user_filters.append("industry = ?")
+        user_params.append(industry)
     if work in WORK_FILTERS:
-        where.append(WORK_FILTERS[work])
+        user_filters.append(WORK_FILTERS[work])
     if loc:
-        where.append("location LIKE ?")
-        params.append(f"%{loc}%")
+        user_filters.append("location LIKE ?")
+        user_params.append(f"%{loc}%")
     if closes.isdigit():
-        where.append("closing_date BETWEEN ? AND ?")
-        params += [date.today().isoformat(),
-                   (date.today() + timedelta(days=int(closes))).isoformat()]
+        user_filters.append("closing_date BETWEEN ? AND ?")
+        user_params += [date.today().isoformat(),
+                        (date.today() + timedelta(days=int(closes))).isoformat()]
     if hide_applied:
-        where.append("NOT applied")
+        user_filters.append("NOT applied")
     if reposted:
-        where.append("reopened_at IS NOT NULL")
+        user_filters.append("reopened_at IS NOT NULL")
+
+    where.extend(user_filters)
+    params.extend(user_params)
+
     filtered = f"SELECT * FROM ({BASE_SQL}) WHERE {' AND '.join(where)}"
     sstate = scoring_state()
     if view == "next":
         # Ranked in Python (a few hundred jobs), so the list, dashboard and job page agree.
-        everything = ranked(" AND ".join(where[1:]) or "1", params, sstate)
+        everything = ranked(" AND ".join(user_filters) or "1", user_params, sstate, max_age_days=effective_age)
         for i, job in enumerate(everything, 1):
             job["rank"] = i
         total = len(everything)
@@ -282,10 +406,26 @@ def job_list(request: Request, view: str = "next", q: str = "", min_score: str =
             f"{filtered} ORDER BY {SORTS.get(sort, SORTS['score'])} LIMIT ? OFFSET ?",
             params + [PAGE_SIZE, (page - 1) * PAGE_SIZE])]
 
+    # Tab counts respect live blacklist and default age cutoff on discovery tabs.
+    count_exprs, count_params = [], []
+    def_age_sql, def_age_params = _age_cutoff_sql(default_age)
+    for key in VIEWS:
+        cond = view_condition(key)
+        if key in ("next", "matches", "unscored"):
+            sub = [cond]
+            if nb_sql != "1":
+                sub.append(nb_sql)
+                count_params.extend(nb_params)
+            if def_age_sql != "1":
+                sub.append(def_age_sql)
+                count_params.extend(def_age_params)
+            cond = " AND ".join(sub)
+        elif key == "excluded" and blk_sql != "0":
+            cond = f"(({cond}) OR (status = 'open' AND NOT hidden AND {blk_sql}))"
+            count_params.extend(blk_params)
+        count_exprs.append(f"SUM(CASE WHEN {cond} THEN 1 ELSE 0 END) AS {key}")
     counts = dict(state.db.conn.execute(
-        "SELECT " + ", ".join(f"SUM(CASE WHEN {cond} THEN 1 ELSE 0 END) AS {key}"
-                              for key, cond in ((k, view_condition(k)) for k in VIEWS))
-        + f" FROM ({BASE_SQL})").fetchone())
+        "SELECT " + ", ".join(count_exprs) + f" FROM ({BASE_SQL})", count_params).fetchone())
 
     sources = [r["name"] for r in state.db.conn.execute("SELECT name FROM sources ORDER BY name")]
     industries = [r[0] for r in state.db.conn.execute(
@@ -293,15 +433,18 @@ def job_list(request: Request, view: str = "next", q: str = "", min_score: str =
            FROM sources ORDER BY 1""")]
     query = {k: v for k, v in request.query_params.items() if k != "page" and v}
     advanced = any([source, role, priority, industry, closes, hide_applied])
+    age_options = sorted({7, 14, 30, 60, 90} | ({default_age} if default_age > 0 else set()))
     return templates.TemplateResponse(request, "list.html", {
         "nav": "jobs", "jobs": jobs, "view": view, "views": VIEWS, "counts": counts, "q": q,
         "min_score": min_score, "source": source, "role": role, "sort": sort, "new": new,
         "work": work, "loc": loc, "closes": closes, "hide_applied": hide_applied,
         "industry": industry, "industries": industries, "priority": priority,
+        "max_age": age_select, "age_options": age_options,
         "queued_levels": cfg()["scoring"].get("priorities") or ["high", "medium", "low"],
         "sources": sources, "roles": ROLE_FAMILIES, "total": total, "page": page,
         "pages": pages, "page_size": PAGE_SIZE, "page_query": urlencode(query),
-        "advanced": advanced, "filtered": len(where) > 1, "reposted": reposted,
+        "advanced": advanced, "filtered": bool(user_filters) or (max_age != ""),
+        "reposted": reposted,
     })
 
 

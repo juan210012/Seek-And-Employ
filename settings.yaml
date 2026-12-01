@@ -12,6 +12,19 @@ scraping:
   # is treated as broken, and no jobs are delisted from it.
   min_listing_ratio: 0.5
 
+# Optional VPN toggle for scraping (e.g. Proton VPN via official WireGuard .conf).
+# Set enabled: true (or pass --vpn to run_daily.py) to auto-connect before scraping
+# and disconnect when scraping finishes.
+vpn:
+  enabled: true
+  provider: proton_wireguard      # proton_wireguard | proton_cli | command
+  wireguard_config: proton-ca.conf            # path to Proton VPN WireGuard .conf (or env PROTON_WIREGUARD_CONFIG)
+  disconnect_after: true
+  wait_seconds: 6
+  require_connected: true
+  # connect_cmd: ""               # only used when provider: command
+  # disconnect_cmd: ""            # only used when provider: command
+
 link_check:
   recheck_days: 7                 # re-verify each open job's link at least this often
   max_per_run: 150
@@ -19,8 +32,8 @@ link_check:
 
 scoring:
   backend: gemini                 # gemini (recommended, uses GEMINI_API_KEY) | claude_cli
-  model: gemini-2.5-flash         # gemini-2.5-flash | gemini-2.5-pro | gemini-2.5-flash-lite | sonnet | opus | haiku
-  max_per_run: 500                # rate limits: the rest carries over to the next run
+  model: gemini-3.5-flash-lite    # gemini-3.5-flash-lite (lightest/cheapest) | gemini-3.5-flash | gemini-2.5-flash
+  max_per_run: 200                # rate limits: the rest carries over to the next run
   priorities: [high, medium]      # which priority levels get scored; add low to score everything
   # Which lane scores each priority level: primary (Gemini/Claude above), or local (Ollama below).
   # Without Ollama installed, leave every level on primary.
@@ -42,24 +55,48 @@ scoring:
     calibrate:
       scale: 0.727
       offset: -6.4
-  concurrency: 3
+  concurrency: 1                  # 1 + requests_per_minute keeps free Gemini tier under 15 RPM
+  requests_per_minute: 12         # pace API calls cleanly under free-tier per-minute burst limit
   timeout_seconds: 120
   claude_cli_path: null           # only needed if backend: claude_cli and not on PATH
 
 # About you. Sent to the scoring model with every job. Edit here or on the
 # Profile page. Replace every example below with your own details.
 candidate:
-  languages: English only. Does not speak French.     # e.g. "English and French (fluent)."
-  home_base: Toronto, ON (open to relocation within Ontario)
+  name: Juan Pablo Estupinan
+  languages: >-
+    English (native), Spanish (intermediate), French (basic). Not fluent in
+    French; cannot fulfill French-imperative or bilingual-required roles.
+  home_base: Toronto, ON
   work_preference: >-
-    Remote first. Hybrid is acceptable in or near Toronto. On-site only roles,
-    or hybrid roles outside that area, are not acceptable.
+    Remote, hybrid, or on-site within Toronto and the Greater Toronto Area
+    (GTA), or fully remote within Canada. On-site or hybrid roles strictly
+    outside the GTA are not acceptable.
   target_roles: >-
-    Project Management, Program Management and similar. Every role is still
-    scored on genuine fit, not just on title.
-  # Optional, also editable on the Profile page:
-  # salary: CAD $00,000 base
-  # notes: Anything else the scorer should know (clearances, travel, etc.).
+    Backend Software Engineer, Backend-leaning Full-Stack Software Engineer,
+    Python Developer, Software Developer/Engineer, API Engineer, Data Pipeline /
+    Data Engineer, Platform / Automation / DevOps / Systems Engineer. Strongly
+    prioritize non-frontend development work; deprioritize or avoid pure
+    frontend-focused, UI/UX, or design-heavy roles. Every role is still scored
+    on genuine fit, not just on title.
+  deal_breakers: >-
+    Pure frontend-focused, CSS/UI-heavy, or UX/product design roles; on-site or
+    hybrid roles outside Toronto and the GTA; roles requiring fluent/imperative
+    French; roles requiring 8+ or 10+ years of experience (5+ years is fine).
+  notes: >-
+    4+ years full-time engineering experience (Python, Django, Flask, FastAPI,
+    PostgreSQL, CouchDB, SQLite, TypeScript, React Native, PySpark, Gemini
+    API/LLM workflows, Ansible/Proxmox, GitHub Actions CI/CD, pytest/TDD).
+    Holds an active Government of Canada Secret Security Clearance, which is a
+    major differentiator for federal, defence, and public-sector tech roles.
+
+# Additional job filters (editable in Settings > General).
+filters:
+  max_age_days: 60                 # default max posting age in Discover (0 = no age limit)
+  max_required_years: 7            # auto-exclude postings requiring more than this (e.g. 8+, 10+ years)
+  blocked_companies:
+    - accenture
+    - amazon
 
 # Jobs located only outside these places, with no sign of remote work in the
 # posting, are excluded before scoring (they stay visible in the Excluded view).
@@ -68,48 +105,103 @@ candidate:
 location:
   allowed_places:
     - toronto
+    - gta
+    - greater toronto
     - north york
     - scarborough
     - etobicoke
+    - east york
     - mississauga
     - brampton
     - markham
     - vaughan
+    - woodbridge
+    - thornhill
     - richmond hill
+    - aurora
+    - newmarket
     - oakville
+    - burlington
+    - pickering
+    - ajax
+    - whitby
+    - oshawa
+    - milton
 
 # Scoring order. Each unscored job gets a priority from these keywords (taken
 # from your resume): high and medium are scored first; low waits until
 # scoring.priorities includes it. Matching ignores case and accents and is by
 # whole word; a trailing * matches word stems (pharmac* = pharmacist, pharmacy).
-# The lists below are an example for a project manager: replace them with the
-# job titles you target and the skills on your own resume.
 priority:
   # A role title you target: one match in the job title -> high.
   title_high:
-    - project manager
-    - program manager
-    - project lead
-    - delivery manager
-    - scrum master
-    - pmo
+    - backend
+    - back-end
+    - back end
+    - software engineer
+    - software developer
+    - python
+    - full stack
+    - full-stack
+    - fullstack
+    - api engineer
+    - api developer
+    - data engineer
+    - data pipeline
+    - platform engineer
+    - devops
+    - automation engineer
+    - systems developer
+    - systems engineer
+    - application developer
+    - cloud engineer
+    - ai engineer
+    - llm engineer
+    - ml engineer
+    - django
+    - fastapi
+    - flask
+    - etl developer
+    - integration developer
+    - database developer
   # Related titles: medium on their own, high with enough resume skills in the text.
   title_medium:
-    - coordinator
-    - operations
-    - portfolio
-    - transformation
+    - developer
+    - engineer
+    - programmer
+    - architect
+    - data analyst
+    - systems analyst
+    - technical analyst
     - business analyst
-    - consultant
-    - implementation
-    - delivery
-    - project
-    - program
-  # A different career track: always low, whatever else matches.
+    - solutions
+    - infrastructure
+    - site reliability
+    - sre
+    - qa automation
+    - sdet
+    - test automation
+    - integration
+    - database
+    - analytics
+  # A different career track (including pure frontend/UI and non-software engineering):
+  # always low, whatever else matches.
   title_low:
+    - frontend
+    - front-end
+    - front end
+    - ui developer
+    - ui engineer
+    - ui/ux
+    - ux/ui
+    - ux designer
+    - ui designer
+    - product designer
+    - visual designer
+    - web designer
+    - graphic designer
+    - angular developer
     - intern
-    - entry level
-    - entry-level
     - early career*
     - new grad*
     - recent grad*
@@ -118,6 +210,17 @@ priority:
     - coop
     - student
     - summer
+    - civil engineer
+    - mechanical engineer
+    - electrical engineer
+    - structural engineer
+    - chemical engineer
+    - mining engineer
+    - petroleum engineer
+    - geotechnical
+    - power engineer
+    - stationary engineer
+    - field service
     - teller
     - cashier
     - driver
@@ -131,24 +234,71 @@ priority:
     - apprentice
     - store manager
     - sales representative
+    - account executive
+    - business development
+    - recruiter
+    - customer service
+    - branch manager
+    - financial advisor
+    - mortgage
+    - receptionist
+    - security guard
+    - hvac
   # Skills and experience from your resume, counted in the description.
   resume_keywords:
-    - pmp
-    - scrum
+    - python
+    - django
+    - flask
+    - fastapi
+    - postgresql
+    - postgres
+    - sql
+    - sqlite
+    - mysql
+    - couchdb
+    - rest
+    - restful
+    - api
+    - apis
+    - microservices
+    - websocket*
+    - typescript
+    - javascript
+    - react native
+    - ember
+    - pyspark
+    - spark
+    - etl
+    - data pipeline*
+    - scraping
+    - playwright
+    - selenium
+    - gemini
+    - llm
+    - openai
+    - ansible
+    - proxmox
+    - linux
+    - ubuntu
+    - nginx
+    - gunicorn
+    - systemd
+    - docker
+    - ci/cd
+    - github actions
+    - pytest
+    - tdd
+    - automated testing
+    - unit test*
+    - oauth
+    - jwt
+    - power bi
     - agile
-    - waterfall
-    - budget
-    - forecast
-    - risk management
-    - stakeholder
-    - vendor management
-    - ms project
-    - roadmap
-    - project plan
-    - scope
-    - estimat*
-  medium_keyword_hits: 5    # resume keywords in the text -> at least medium
-  high_keyword_hits: 9      # with a medium title, this many -> high
+    - scrum
+    - secret clearance
+    - security clearance
+  medium_keyword_hits: 4    # resume keywords in the text -> at least medium
+  high_keyword_hits: 7      # with a medium title, this many -> high
 
 # Web dashboard. daily_goal is drawn as a target line on the applications chart;
 # remove it to hide the goal.
@@ -174,4 +324,4 @@ apply_ranking:
 
 # Cover letters: upload a sample letter in Settings > Cover letter.
 cover_letter:
-  model: gemini-2.5-flash
+  model: gemini-3.5-flash

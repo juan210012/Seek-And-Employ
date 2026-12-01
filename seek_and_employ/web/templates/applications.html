@@ -30,7 +30,7 @@
   <tr>
     <td style="min-width:0">
       <a class="row-title" style="white-space:normal" href="/job/{{ j.id }}?back={{ back|urlencode }}">{{ j.title }}</a>
-      <div class="row-sub" style="white-space:normal">{{ j.source_name }}{% if j.location %} · {{ j.location|truncate(48) }}{% endif %}
+      <div class="row-sub" style="white-space:normal"><span class="num">#{{ j.id }}</span> · {{ j.company or j.source_name }}{% if j.location %} · {{ j.location|truncate(48) }}{% endif %}
         {% if j.status == 'closed' %}<span class="chip" style="margin-left:4px">Posting closed</span>{% endif %}
         {% if j.reposted_after_applying %}<span style="margin-left:4px">{{ ui.reposted_chip(j) }}</span>{% endif %}</div>
     </td>

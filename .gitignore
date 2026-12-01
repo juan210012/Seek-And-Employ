@@ -17,6 +17,8 @@ build/
 !.env.example
 *.pem
 *.key
+*.conf
+*.ovpn
 credentials*.json
 token*.json
 

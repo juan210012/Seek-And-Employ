@@ -249,8 +249,9 @@ class SuccessFactorsUnifyScraper(_SuccessFactorsBase):
                 keep, country = self._wanted(first)
                 if not keep:
                     continue
-                title = job.get("unifiedStandardTitle") or job.get("urlTitle", "")
-                url = f"{self.base}/job/{job.get('urlTitle', 'job')}/{ext_id}-{locale}/"
+                title = html.unescape(job.get("unifiedStandardTitle") or job.get("urlTitle", ""))
+                url_slug = html.unescape(job.get("urlTitle") or "job")
+                url = f"{self.base}/job/{url_slug}/{ext_id}-{locale}/"
                 # Drop postal codes ("Dorval, QC, CAN, H4S 1Y9" -> "Dorval, QC, CAN").
                 clean = "; ".join(", ".join(p.strip() for p in loc.split(",")[:3])
                                   for loc in location.split(";") if loc.strip())

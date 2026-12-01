@@ -1,0 +1,31 @@
+{
+  "manifest_version": 2,
+  "name": "Seek and Employ — Passive LinkedIn Capture",
+  "version": "1.1.0",
+  "description": "Passively reads LinkedIn job postings you manually view in Firefox and saves them to your local Seek and Employ server (localhost:8000).",
+  "permissions": [
+    "storage",
+    "http://localhost:8000/*",
+    "http://127.0.0.1:8000/*"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "browser_action": {
+    "default_title": "Seek and Employ Capture",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.linkedin.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

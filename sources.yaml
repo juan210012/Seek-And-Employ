@@ -15,6 +15,14 @@
 #   adp_wfn             ADP Workforce Now career centers (`cid`, `cc_ids`).
 #   ukg                 UKG Pro (UltiPro) job boards (`url` = the JobBoard link).
 #   gcjobs              GC Jobs, the federal public service job site (no settings needed).
+#   greenhouse          Greenhouse job boards (boards.greenhouse.io/<board>).
+#   ashby               Ashby job boards (jobs.ashbyhq.com/<board>).
+#   smartrecruiters     SmartRecruiters boards (jobs.smartrecruiters.com/<company>).
+#   oracle_hcm          Oracle Cloud HCM Candidate Experience sites.
+#   dayforce            Dayforce HCM candidate portals (jobs.dayforcehcm.com/en-CA/...).
+#   jobbank             Canada Job Bank public search (queries + location).
+#   adzuna              Adzuna official REST API (needs ADZUNA_APP_ID & ADZUNA_APP_KEY in .env).
+#   indeed              Half-manual interactive browser scraper (keep enabled: false; run via --source Indeed).
 # `score_all: true` scores every job from that source: no location filter, and
 # every job is high priority (so it goes to the primary LLM lane). `location_hint` adds a city to
 # every job from a source whose locations are buildings or campuses. `scoring_note`
@@ -52,8 +60,7 @@ sources:
     type: workday
     enabled: true
     url: https://rbc.wd3.myworkdayjobs.com/RBCGLOBAL1
-    facets:
-      Country: [Canada]
+    countries: [Canada]
 
   - name: TD
     industry: Banking
@@ -415,8 +422,7 @@ sources:
     type: workday
     enabled: true
     url: https://kyndryl.wd5.myworkdayjobs.com/KyndrylProfessionalCareers
-    facets:
-      Location Country: [Canada]
+    countries: [Canada]
 
   # --- Oil & Gas (added 2026-10-13) ---
   # travel_ok is off for these: their professional jobs are mostly in Calgary.
@@ -829,3 +835,231 @@ sources:
     type: successfactors_rss
     enabled: true
     url: https://careers.cmhc-schl.gc.ca
+
+  # --- Expansion: Greenhouse (Toronto / Canada-remote tech & fintech) ---
+  - name: Stripe
+    industry: IT Services & Tech
+    type: greenhouse
+    enabled: true
+    url: https://boards.greenhouse.io/stripe
+    countries: [CA]
+
+  - name: Datadog
+    industry: IT Services & Tech
+    type: greenhouse
+    enabled: true
+    url: https://boards.greenhouse.io/datadog
+    countries: [CA]
+
+  - name: Coinbase
+    industry: IT Services & Tech
+    type: greenhouse
+    enabled: true
+    url: https://boards.greenhouse.io/coinbase
+    countries: [CA]
+
+  - name: Cloudflare
+    industry: IT Services & Tech
+    type: greenhouse
+    enabled: true
+    url: https://boards.greenhouse.io/cloudflare
+    countries: [CA]
+
+  - name: Affirm
+    industry: IT Services & Tech
+    type: greenhouse
+    enabled: true
+    url: https://boards.greenhouse.io/affirm
+    countries: [CA]
+
+  - name: Instacart
+    industry: IT Services & Tech
+    type: greenhouse
+    enabled: true
+    url: https://boards.greenhouse.io/instacart
+    countries: [CA]
+
+  - name: Reddit
+    industry: IT Services & Tech
+    type: greenhouse
+    enabled: true
+    url: https://boards.greenhouse.io/reddit
+    countries: [CA]
+
+  - name: Okta
+    industry: IT Services & Tech
+    type: greenhouse
+    enabled: true
+    url: https://boards.greenhouse.io/okta
+    countries: [CA]
+
+  - name: GitLab
+    industry: IT Services & Tech
+    type: greenhouse
+    enabled: true
+    url: https://boards.greenhouse.io/gitlab
+    countries: [CA]
+
+  - name: Tailscale
+    industry: IT Services & Tech
+    type: greenhouse
+    enabled: true
+    url: https://boards.greenhouse.io/tailscale
+    countries: [CA]
+
+  - name: Canada Infrastructure Bank
+    industry: Public Sector
+    type: greenhouse
+    enabled: true
+    url: https://boards.greenhouse.io/canadainfrastructurebank
+    location_hint: Toronto, ON
+
+  # --- Expansion: Ashby (Canadian & Toronto AI / fintech / tech) ---
+  - name: Wealthsimple
+    industry: Banking
+    type: ashby
+    enabled: true
+    url: https://jobs.ashbyhq.com/wealthsimple
+    countries: [CA]
+
+  - name: Cohere
+    industry: IT Services & Tech
+    type: ashby
+    enabled: true
+    url: https://jobs.ashbyhq.com/cohere
+    countries: [CA]
+
+  - name: 1Password
+    industry: IT Services & Tech
+    type: ashby
+    enabled: true
+    url: https://jobs.ashbyhq.com/1password
+    countries: [CA]
+
+  - name: Neo Financial
+    industry: Banking
+    type: ashby
+    enabled: true
+    url: https://jobs.ashbyhq.com/neofinancial
+    countries: [CA]
+
+  - name: Float
+    industry: Banking
+    type: ashby
+    enabled: true
+    url: https://jobs.ashbyhq.com/float
+    countries: [CA]
+
+  - name: KOHO
+    industry: Banking
+    type: ashby
+    enabled: true
+    url: https://jobs.ashbyhq.com/koho
+    countries: [CA]
+
+  # --- Expansion: SmartRecruiters ---
+  - name: Videotron / Freedom Mobile
+    industry: Telecom
+    type: smartrecruiters
+    enabled: true
+    url: https://jobs.smartrecruiters.com/Videotron
+    countries: [CA]
+
+  # --- Expansion: Oracle HCM (Ontario public sector) ---
+  - name: Metrolinx
+    industry: Public Sector
+    type: oracle_hcm
+    enabled: true
+    url: https://ehtc.fa.ca2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1
+    location_hint: Toronto, ON
+
+  - name: WSIB
+    industry: Public Sector
+    type: oracle_hcm
+    enabled: true
+    url: https://wsib-iaepup.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001
+    location_hint: Toronto, ON
+
+  # --- Expansion: Dayforce (currently reCAPTCHA-gated by Dayforce API; kept disabled) ---
+  - name: Questrade
+    # Dayforce's search API currently gates automated requests behind reCAPTCHA.
+    industry: Banking
+    type: dayforce
+    enabled: false
+    url: https://jobs.dayforcehcm.com/en-CA/questrade/CANDIDATEPORTAL
+    location_hint: Toronto, ON
+
+  - name: Infrastructure Ontario
+    # Dayforce's search API currently gates automated requests behind reCAPTCHA.
+    industry: Public Sector
+    type: dayforce
+    enabled: false
+    url: https://jobs.dayforcehcm.com/en-CA/infrastructureontario/CANDIDATEPORTAL
+    location_hint: Toronto, ON
+
+  - name: Alectra
+    # Dayforce's search API currently gates automated requests behind reCAPTCHA.
+    industry: Utilities
+    type: dayforce
+    enabled: false
+    url: https://jobs.dayforcehcm.com/en-CA/alectra/CANDIDATEPORTAL
+    location_hint: Mississauga, ON
+
+  # --- Expansion: Ontario public sector (Workday) ---
+  - name: Ontario Securities Commission
+    industry: Public Sector
+    type: workday
+    enabled: true
+    url: https://osc.wd3.myworkdayjobs.com/OSCCareers
+    location_hint: Toronto, ON
+
+  # --- Expansion: Aggregators ---
+  - name: Job Bank Canada
+    industry: Aggregator
+    type: jobbank
+    enabled: true
+    location: Toronto, ON
+    days: 14
+    max_pages: 3
+    queries:
+      - backend developer
+      - python developer
+      - software engineer
+      - data engineer
+
+  - name: Adzuna Canada
+    # Disabled by default until you add free ADZUNA_APP_ID & ADZUNA_APP_KEY in .env.
+    # Run anytime via: python run_daily.py --scrape-only --source "Adzuna Canada"
+    industry: Aggregator
+    type: adzuna
+    enabled: false
+    country: ca
+    where: Toronto
+    distance: 40
+    max_days_old: 14
+    max_pages: 2
+    queries:
+      - backend software engineer
+      - python developer
+      - full stack developer
+      - data engineer
+
+  - name: Indeed
+    # Half-manual interactive scraper: opens a visible Chromium browser window so
+    # you can monitor and handle any verification prompts yourself.
+    # Keep enabled: false so unattended daily runs skip it; run manually via:
+    #   .\.venv\Scripts\python.exe run_daily.py --scrape-only --source Indeed
+    industry: Aggregator
+    type: indeed
+    enabled: false
+    domain: ca.indeed.com
+    location: Toronto, ON
+    radius: 50
+    fromage: 14
+    max_pages: 3
+    fetch_full_pages: true
+    queries:
+      - backend software engineer
+      - python developer
+      - full stack developer
+      - data engineer

@@ -84,9 +84,10 @@ SETTINGS_PAGES = {
               "options": [("gemini", "Gemini API (recommended)"),
                           ("claude_cli", "Claude Code CLI")]},
              {"key": "scoring.model", "label": "Primary AI model", "kind": "select",
-              "options": [("gemini-2.5-flash", "Gemini 2.5 Flash (balanced, recommended)"),
+              "options": [("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite (fastest, recommended)"),
+                          ("gemini-3.5-flash", "Gemini 3.5 Flash (balanced)"),
+                          ("gemini-2.5-flash", "Gemini 2.5 Flash"),
                           ("gemini-2.5-pro", "Gemini 2.5 Pro (most thorough)"),
-                          ("gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite (fastest)"),
                           ("sonnet", "Claude Sonnet"),
                           ("opus", "Claude Opus"),
                           ("haiku", "Claude Haiku")]},
@@ -124,6 +125,19 @@ SETTINGS_PAGES = {
          "fields": [
              {"key": "location.allowed_places", "label": "Places", "kind": "list",
               "help": "One per line. Matching ignores case and accents."},
+         ]},
+        {"title": "Job filters & company blacklist",
+         "desc": "Hide stale postings, automatically disqualify overly senior year requirements, "
+                 "and block companies you don't want on your screen.",
+         "fields": [
+             {"key": "filters.blocked_companies", "label": "Blacklisted companies", "kind": "list",
+              "help": "One per line (e.g. accenture, amazon). Matches employer name or source, case-insensitive. Takes effect immediately in the UI."},
+             {"key": "filters.max_required_years", "label": "Max required years of experience", "kind": "int",
+              "min": 0, "max": 25, "optional": True,
+              "help": "Postings explicitly requiring more than this many years (e.g. 8+ or 10+ when set to 7) are automatically excluded. Leave empty or 0 to disable."},
+             {"key": "filters.max_age_days", "label": "Default max posting age (days)", "kind": "int",
+              "min": 0, "max": 365, "optional": True,
+              "help": "Hide postings older than this many days by default in Discover & Dashboard (empty or 0 = show any age)."},
          ]},
         {"title": "Dashboard",
          "fields": [
@@ -519,6 +533,18 @@ def settings_keywords(request: Request, saved: str = ""):
 
 router.add_api_route("/settings", settings_form("general"), methods=["POST"])
 router.add_api_route("/settings/keywords", settings_form("keywords"), methods=["POST"])
+
+
+@router.post("/settings/block-company")
+def block_company(company: str = Form(...), back: str = Form("/jobs")):
+    name = company.strip()
+    if name:
+        current = list((cfg().get("filters") or {}).get("blocked_companies") or [])
+        if not any(c.strip().lower() == name.lower() for c in current):
+            current.append(name.lower())
+            state.store.update({"filters.blocked_companies": current})
+    dest = back if back.startswith("/") and not back.startswith("//") else "/jobs"
+    return RedirectResponse(dest, status_code=303)
 
 
 @router.get("/settings/advanced", response_class=HTMLResponse)

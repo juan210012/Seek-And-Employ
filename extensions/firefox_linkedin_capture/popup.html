@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body { width: 270px; font-family: system-ui, sans-serif; margin: 12px; color: #0f172a; }
+    h3 { margin: 0 0 8px 0; font-size: 14px; }
+    .row { display: flex; justify-content: space-between; align-items: center; margin: 8px 0; font-size: 13px; }
+    .pill { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; }
+    a { display: inline-block; margin-top: 8px; color: #2563eb; text-decoration: none; font-size: 12px; }
+    p { font-size: 11px; color: #475569; margin: 8px 0 0 0; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <h3>Seek &amp; Employ Capture</h3>
+  <div class="row">
+    <span>Local server</span>
+    <span id="health" class="pill" style="background:#64748b">Checking...</span>
+  </div>
+  <div class="row">
+    <label for="auto">Auto-save viewed jobs</label>
+    <input id="auto" type="checkbox" checked />
+  </div>
+  <div class="row">
+    <span>Saved this session</span>
+    <strong id="count">0</strong>
+  </div>
+  <a href="http://localhost:8000/jobs?view=unscored" target="_blank">Open unscored jobs →</a>
+  <p>Browse LinkedIn Jobs normally and expand postings. Only the job currently visible on your screen is read and saved locally.</p>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -18,8 +18,9 @@ from datetime import date
 from seek_and_employ.config import PROJECT_ROOT, load_settings, load_sources
 from seek_and_employ.db import Database
 from seek_and_employ.pipeline import check_links, expire_jobs, scrape_source
-from seek_and_employ.scoring.scorer import NoResumeError, score_jobs
+from seek_and_employ.scoring.scorer import NoResumeError, refresh_priorities, score_jobs
 from seek_and_employ.scrapers import make_scraper
+from seek_and_employ.vpn import vpn_session
 
 log = logging.getLogger("run_daily")
 
@@ -49,6 +50,8 @@ def main() -> int:
     parser.add_argument("--job-ids", help="score (or rescore) these job ids, comma-separated")
     parser.add_argument("--lane", choices=["primary", "gemini", "claude", "local"],
                         help="score only this lane (see scoring.routing in settings.yaml)")
+    parser.add_argument("--vpn", action="store_true",
+                        help="connect configured VPN before scraping and disconnect after")
     args = parser.parse_args()
 
     setup_logging()
@@ -57,25 +60,34 @@ def main() -> int:
     failures = 0
 
     if not args.score_only:
-        sources = [s for s in load_sources() if s.get("enabled", True)]
+        all_sources = load_sources()
         if args.source:
-            sources = [s for s in sources if s["name"].lower() == args.source.lower()]
+            # Explicit --source can target disabled/interactive sources (e.g. Indeed, Adzuna).
+            sources = [s for s in all_sources if s["name"].lower() == args.source.lower()]
             if not sources:
-                log.error("no enabled source named %r in sources.yaml", args.source)
+                log.error("no source named %r in sources.yaml", args.source)
                 return 2
+        else:
+            sources = [s for s in all_sources if s.get("enabled", True)]
         delay = settings.get("scraping", {}).get("request_delay_seconds", 0.5)
-        for source in sources:
-            log.info("=== %s (%s) ===", source["name"], source["type"])
-            try:
-                scraper = make_scraper(source, request_delay=delay)
-                source_id = db.upsert_source(source["name"], source["type"], source)
-                result = scrape_source(db, source_id, scraper, settings)
-                check_links(db, source_id, scraper, settings)
-                failures += not result.complete
-            except Exception:
-                log.exception("%s failed", source["name"])
-                failures += 1
+        with vpn_session(settings, force_enable=args.vpn):
+            for source in sources:
+                log.info("=== %s (%s) ===", source["name"], source["type"])
+                scraper = None
+                try:
+                    scraper = make_scraper(source, request_delay=delay)
+                    source_id = db.upsert_source(source["name"], source["type"], source)
+                    result = scrape_source(db, source_id, scraper, settings)
+                    check_links(db, source_id, scraper, settings)
+                    failures += not result.complete
+                except Exception:
+                    log.exception("%s failed", source["name"])
+                    failures += 1
+                finally:
+                    if scraper is not None and hasattr(scraper, "close"):
+                        scraper.close()
         expire_jobs(db)
+        refresh_priorities(db, settings, only_unscored=True)
 
     if not args.scrape_only:
         log.info("=== scoring ===")

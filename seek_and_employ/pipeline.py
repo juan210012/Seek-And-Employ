@@ -31,13 +31,20 @@ class ScrapeResult:
     message: str = ""
 
 
+MAX_CONSECUTIVE_403 = 8
+
+
 def scrape_source(db: Database, source_id: int, scraper: BaseScraper, settings: dict,
                   today: date | None = None) -> ScrapeResult:
     today = today or date.today()
     allowed = settings.get("location", {}).get("allowed_places", [])
+    filters_cfg = settings.get("filters") or {}
+    blocked = filters_cfg.get("blocked_companies") or []
+    max_years = filters_cfg.get("max_required_years")
     result = ScrapeResult()
     run_id = db.start_run("scrape", source_id)
     seen: set[str] = set()
+    consecutive_403 = 0
 
     try:
         for stub in scraper.list_jobs():
@@ -46,10 +53,20 @@ def scrape_source(db: Database, source_id: int, scraper: BaseScraper, settings: 
             seen.add(stub.external_id)
             result.found += 1
             try:
-                _handle_stub(db, source_id, scraper, stub, allowed, today, result)
+                _handle_stub(db, source_id, scraper, stub, allowed, today, result,
+                             blocked=blocked, max_years=max_years)
+                consecutive_403 = 0
             except Exception as e:  # one bad job shouldn't stop the source
                 result.errors += 1
                 log.warning("%s: failed on %s: %s", scraper.name, stub.external_id, e)
+                if "403" in str(e):
+                    consecutive_403 += 1
+                    if consecutive_403 >= MAX_CONSECUTIVE_403:
+                        raise RuntimeError(
+                            f"aborted after {consecutive_403} consecutive HTTP 403 responses (site/WAF blocking detail pages)"
+                        ) from e
+                else:
+                    consecutive_403 = 0
             if result.found % 100 == 0:
                 log.info("%s: %d listed so far (%d new)", scraper.name, result.found, result.new)
         result.complete = _listing_complete(db, source_id, scraper, result, settings)
@@ -74,14 +91,19 @@ def scrape_source(db: Database, source_id: int, scraper: BaseScraper, settings: 
     return result
 
 
-def _handle_stub(db, source_id, scraper, stub: JobStub, allowed, today, result):
+def _handle_stub(db, source_id, scraper, stub: JobStub, allowed, today, result,
+                 blocked=None, max_years=None):
     countries = scraper.config.get("countries")
     # score_all sources keep every job for scoring, wherever it is.
     travel_ok = bool(scraper.config.get("travel_ok") or scraper.config.get("score_all"))
     existing = db.get_job(source_id, stub.external_id)
     if existing is None:
         posting = _with_location_hint(scraper.fetch_detail(stub), scraper.config)
-        db.insert_job(source_id, posting, exclusion_reason(posting, allowed, countries, travel_ok))
+        reason = exclusion_reason(
+            posting, allowed, countries, travel_ok,
+            blocked_companies=blocked, max_required_years=max_years, source_name=scraper.name,
+        )
+        db.insert_job(source_id, posting, reason)
         result.new += 1
         return
 
@@ -89,8 +111,11 @@ def _handle_stub(db, source_id, scraper, stub: JobStub, allowed, today, result):
     if existing["status"] == "closed":
         # Back in the listing. Refresh details in case the closing date moved.
         posting = _with_location_hint(scraper.fetch_detail(stub), scraper.config)
-        db.update_job_detail(existing["id"], posting,
-                             exclusion_reason(posting, allowed, countries, travel_ok))
+        reason = exclusion_reason(
+            posting, allowed, countries, travel_ok,
+            blocked_companies=blocked, max_required_years=max_years, source_name=scraper.name,
+        )
+        db.update_job_detail(existing["id"], posting, reason)
         if posting.closing_date is None or posting.closing_date >= today:
             db.reopen(existing["id"], existing["closed_reason"], existing["closing_date"])
             result.reopened += 1

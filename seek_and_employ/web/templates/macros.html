@@ -56,7 +56,7 @@
   {{ score_ring(j, 38) }}
   <div class="row-main">
     <a class="row-title" href="/job/{{ j.id }}?back={{ back|urlencode }}">{{ j.title }}</a>
-    <div class="row-sub">{{ j.source_name }}{% if j.location %} · {{ j.location }}{% endif %}</div>
+    <div class="row-sub"><span class="num">#{{ j.id }}</span> · {{ j.company or j.source_name }}{% if j.location %} · {{ j.location }}{% endif %}</div>
   </div>
   {{ caller() }}
 </div>

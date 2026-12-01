@@ -45,7 +45,8 @@ def make_backend(cfg: dict):
     if kind == "gemini":
         return GeminiBackend(model=cfg.get("model", DEFAULT_GEMINI_MODEL),
                              timeout=cfg.get("timeout_seconds", 120),
-                             api_key=cfg.get("api_key"))
+                             api_key=cfg.get("api_key"),
+                             requests_per_minute=cfg.get("requests_per_minute"))
     if kind == "claude_cli":
         backend = ClaudeCLIBackend(model=cfg.get("model", "sonnet"),
                                    timeout=cfg.get("timeout_seconds", 240),
@@ -207,8 +208,12 @@ def _score_lane(db, settings, lane, backend, jobs, resume_id, system) -> dict:
                 except Exception as e:
                     counts["failed"] += 1
                     log.warning("scoring job %s (%s) failed: %s", job["id"], job["title"], e)
-                    if "can't reach Ollama" in str(e) or "not found" in str(e):
-                        # Ollama is down or the model isn't installed: nothing will work.
+                    err_low = str(e).lower()
+                    if any(tok in err_low for tok in (
+                        "can't reach ollama", "not found", "not_found",
+                        "no longer available", "api key not valid",
+                    )):
+                        # Backend is down, key is invalid, or model isn't available: fail fast.
                         counts["stopped_on_limit"] = True
                         log.error("stopping the %s lane: %s", lane, e)
                 else:
@@ -232,7 +237,10 @@ def refresh_priorities(db: Database, settings: dict, only_unscored: bool = False
     """(Re)computes job priorities from the keywords in settings, so edits to
     the keyword lists take effect on the next run."""
     p = Prioritizer.from_settings(settings)
-    where = "WHERE NOT EXISTS (SELECT 1 FROM scores s WHERE s.job_id = jobs.id)" if only_unscored else ""
+    where = (
+        "WHERE excluded_reason IS NULL AND NOT EXISTS (SELECT 1 FROM scores s WHERE s.job_id = jobs.id)"
+        if only_unscored else ""
+    )
     rows = db.conn.execute(f"SELECT id, source_id, title, description_text FROM jobs {where}").fetchall()
     # Sources marked score_all have every job scored, so every job is high priority.
     score_all = {r[0] for r in db.conn.execute(

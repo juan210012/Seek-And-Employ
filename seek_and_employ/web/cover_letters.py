@@ -24,7 +24,8 @@ DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 MODELS = [
     ("gemini-2.5-flash", "Gemini 2.5 Flash (recommended, fast)"),
     ("gemini-2.5-pro", "Gemini 2.5 Pro (most thorough Gemini)"),
-    ("gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite (fastest, lowest cost)"),
+    ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite (fastest, lowest cost)"),
+    ("gemini-3.5-flash", "Gemini 3.5 Flash (balanced)"),
     ("sonnet", "Claude Sonnet (via Claude Code CLI)"),
     ("opus", "Claude Opus (via Claude Code CLI)"),
     ("haiku", "Claude Haiku (via Claude Code CLI)"),

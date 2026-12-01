@@ -56,7 +56,7 @@ Before your first full scrape and scoring run, customize these settings (most ca
 | 2 | **About you:** languages, location, remote/hybrid preference, target roles, salary, deal-breakers | **Profile** page | Included in the Gemini scoring prompt and shapes every score. |
 | 3 | **Your area:** cities you'd commute to | **Settings › General › Your area** (`location.allowed_places` in `settings.yaml`) | Jobs strictly outside these cities (with no remote mention) are pre-filtered before AI scoring. |
 | 4 | **Priority keywords:** target job titles and resume skills | **Settings › Priority keywords** (`priority:` in `settings.yaml`) | Determines which jobs are scored first (`high`, `medium`, `low`). |
-| 5 | **AI model & backend** | **Settings › General › Scoring engine** (`scoring:` in `settings.yaml`) | Defaults to `gemini` with `gemini-2.5-flash`. Switch to `gemini-2.5-pro`, `gemini-2.5-flash-lite`, or `claude_cli` anytime. |
+| 5 | **AI model & backend** | **Settings › General › Scoring engine** (`scoring:` in `settings.yaml`) | Defaults to `gemini` with `gemini-3.5-flash-lite`. Switch to `gemini-3.5-flash`, `gemini-2.5-flash`, `gemini-2.5-pro`, or `claude_cli` anytime. |
 | 6 | **Employers:** career sites to scrape | `sources.yaml` | Set `enabled: false` on any employer you don't want to track. |
 | 7 | **Sample cover letter** | **Settings › Cover letter** | Enables one-click tailored cover letters on every job page. |
 

@@ -49,9 +49,7 @@ class Prioritizer:
 
     def classify(self, title: str, description: str) -> tuple[str, str]:
         """Returns (level, reason)."""
-        t, d = normalize(title), normalize(description)
-        hits = [kw for kw, pat in self.resume_keywords if pat.search(d)]
-        summary = f"{len(hits)} resume keywords"
+        t = normalize(title)
 
         def found(pat):
             m = pat.search(t) if pat else None
@@ -59,6 +57,11 @@ class Prioritizer:
 
         if (low := found(self.title_low)):
             return "low", f"title: {low!r} (different track)"
+
+        d = normalize(description) if description else ""
+        hits = [kw for kw, pat in self.resume_keywords if pat.search(d)] if d else []
+        summary = f"{len(hits)} resume keywords"
+
         if (high := found(self.title_high)):
             return "high", f"title: {high!r}; {summary}"
         medium = found(self.title_medium)

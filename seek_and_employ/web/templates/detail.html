@@ -35,11 +35,12 @@
 
 <section class="card hero" style="margin-top:10px">
   <div style="min-width:0;flex:1 1 380px">
-    <div class="eyebrow">{{ job.source_name }} · {{ job.industry }}</div>
+    <div class="eyebrow"><span class="num" style="font-weight:700">ID #{{ job.id }}</span> · {{ job.company or job.source_name }} · {{ job.industry }}</div>
     <h1>{{ job.title }}</h1>
     <div class="job-meta" style="font-size:13.5px">
       {% if job.location %}<span>{{ ui.icon("map-pin", 15) }}{{ job.location }}</span>{% endif %}
       {% if job.work_mode and job.work_mode != 'unknown' %}<span>{{ ui.icon("building", 15) }}{{ job.work_mode|capitalize }}</span>{% endif %}
+      {% if job.posted_date %}<span>Posted {{ job.posted_date }}{% if job.posted_days_ago is not none and job.posted_days_ago >= 0 %} ({{ ui.ago(job.posted_days_ago) }}){% endif %}</span>{% endif %}
       {% if job.salary_text %}<span>{{ job.salary_text }}</span>{% endif %}
       {% if job.closing_date %}<span>{{ ui.icon("clock", 15) }}Closes {{ job.closing_date }}{% if job.days_left is not none and job.days_left >= 0 and job.status == 'open' %} ({{ 'today' if job.days_left == 0 else job.days_left ~ ' days' }}){% endif %}</span>{% endif %}
     </div>
@@ -72,6 +73,13 @@
         <button class="btn toggle-applied" aria-pressed="{{ 'true' if job.hidden else 'false' }}" data-on="Hidden" data-off="Not for me">{{ ui.icon("eye-off", 15) }}<span data-label>{{ 'Hidden' if job.hidden else 'Not for me' }}</span></button>
       </form>
     </div>
+    {% if job.company or job.source_name %}
+    <form method="post" action="/settings/block-company">
+      <input type="hidden" name="company" value="{{ job.company or job.source_name }}">
+      <input type="hidden" name="back" value="{{ back }}">
+      <button class="btn btn-sm" style="width:100%;color:var(--muted)" title="Add this company to your blacklist in Settings">Block {{ (job.company or job.source_name)|truncate(22) }}</button>
+    </form>
+    {% endif %}
   </div>
 </section>
 

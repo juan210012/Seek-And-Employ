@@ -22,14 +22,18 @@
   <input type="hidden" name="view" value="{{ view }}">
   <div class="filter-row">
     <label class="search">{{ ui.icon("search", 17) }}<span class="sr-only">Search</span>
-      <input type="search" name="q" value="{{ q }}" placeholder="Search titles, descriptions, places">
+      <input type="search" name="q" value="{{ q }}" placeholder="Search titles, companies, #ID">
     </label>
-    <input type="search" name="loc" value="{{ loc }}" placeholder="City" style="width:130px" aria-label="City">
+    <input type="search" name="loc" value="{{ loc }}" placeholder="City" style="width:120px" aria-label="City">
     <select name="work" aria-label="Work arrangement" data-submit-on-change>
       <option value="">Any arrangement</option>
       <option value="remote" {{ 'selected' if work == 'remote' }}>Remote</option>
       <option value="remote_hybrid" {{ 'selected' if work == 'remote_hybrid' }}>Remote or hybrid</option>
       <option value="hybrid" {{ 'selected' if work == 'hybrid' }}>Hybrid</option>
+    </select>
+    <select name="max_age" aria-label="Posted within" data-submit-on-change>
+      <option value="all" {{ 'selected' if max_age == 'all' }}>Any age</option>
+      {% for d in age_options %}<option value="{{ d }}" {{ 'selected' if max_age == d|string }}>Posted ≤ {{ d }}d</option>{% endfor %}
     </select>
     <select name="min_score" aria-label="Minimum fit" data-submit-on-change>
       <option value="">Any fit</option>
@@ -89,8 +93,10 @@
     <div style="min-width:0">
       {% if j.rank %}<span class="rank" title="Apply-next rank">{{ j.rank }}</span>{% endif %}<a class="job-title" href="/job/{{ j.id }}?back={{ back|urlencode }}">{{ j.title }}</a>
       <div class="job-meta">
-        <span>{{ ui.icon("building", 14) }}{{ j.source_name }}</span>
+        <span class="num" style="font-weight:600;color:var(--muted)" title="Job ID for reference">#{{ j.id }}</span>
+        <span>{{ ui.icon("building", 14) }}{{ j.company or j.source_name }}</span>
         {% if j.location %}<span>{{ ui.icon("map-pin", 14) }}{{ j.location|truncate(60) }}</span>{% endif %}
+        {% if j.posted_days_ago is not none and j.posted_days_ago >= 0 %}<span>Posted {{ ui.ago(j.posted_days_ago) }}</span>{% endif %}
         {% if j.salary_text %}<span>{{ j.salary_text }}</span>{% endif %}
       </div>
       {{ ui.why_now(j) }}
