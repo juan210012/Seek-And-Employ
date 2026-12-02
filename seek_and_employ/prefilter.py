@@ -7,7 +7,7 @@ import re
 import unicodedata
 
 from .models import JobPosting
-from .text import mentions_remote
+from .text import french_required_by_text, mentions_remote
 
 # Region names that say nothing about the city ("Canada, ON", "Quebec").
 REGION_WORDS = {
@@ -21,19 +21,19 @@ REGION_WORDS = {
 # For ranges like "5-10 years", captures the lower bound (5) so 5-10 isn't treated as 10+.
 _YEARS_PATTERNS = (
     re.compile(
-        r"\b(?:minimum(?:\s+of)?|at\s+least|requires?|requiring|with|have|possess)\s+"
-        r"(\d{1,2})\s*(?:\+|plus|\s*(?:-|to|–)\s*\d{1,2})?\s*years?(?:\s+of)?\s+"
-        r"(?:[\w/,-]+\s+){0,5}?(?:experience|background|developing|engineering|working)",
+        r"\b(?:minimum(?:\s+of)?|at\s+least|over|more\s+than|requires?|requiring|with|have|possess)\s+"
+        r"(\d{1,2})\s*(?:\+|plus|\s*(?:-|to|–|—)\s*\d{1,2})?\s*years?(?:\s+of)?\s+"
+        r"(?:[\w/,-]+\s+){0,6}?(?:experience|background|developing|engineering|working|in\s+[\w-]+)",
         re.I,
     ),
     re.compile(
-        r"(?:^|[\n•\-\*])\s*(\d{1,2})\s*(?:\+|plus|\s*(?:-|to|–)\s*\d{1,2})\s*years?(?:\s+of)?\s+"
-        r"(?:[\w/,-]+\s+){0,5}?(?:experience|background|in\s+software|in\s+backend|in\s+engineering|in\s+development|in\s+it\b|in\s+tech)",
+        r"(?:^|[\n•\-\*]|experience\s*[:\-])\s*(\d{1,2})\s*(?:\+|plus|\s*(?:-|to|–|—)\s*\d{1,2})\s*years?(?:\s+of)?\s*"
+        r"(?:(?:[\w/,-]+\s+){0,5}?(?:experience|background|in\s+software|in\s+backend|in\s+engineering|in\s+development|in\s+it\b|in\s+tech|in\s+[\w-]+)|$)",
         re.I | re.M,
     ),
     re.compile(
-        r"\b(\d{1,2})\+\s*years?(?:\s+of)?\s+"
-        r"(?:relevant|professional|hands-on|progressive|proven|industry|software|backend|full[\s-]?stack|engineering|development|related|work|technical)?\s*"
+        r"\b(\d{1,2})\s*(?:\+|plus|\s*(?:-|to|–|—)\s*\d{1,2})\s*years?(?:\s+of)?\s+"
+        r"(?:relevant|professional|hands-on|progressive|proven|industry|software|backend|full[\s-]?stack|engineering|development|related|work|technical|direct|demonstrated)?\s*"
         r"(?:[\w/,-]+\s+){0,3}?experience\b",
         re.I,
     ),
@@ -41,8 +41,9 @@ _YEARS_PATTERNS = (
 
 _COMPANY_AGE_HINTS = (
     "in business", "serving ", "heritage", "legacy", "founded", "established",
-    "history of", "track record of", "for over ", "more than ", "trusted for",
+    "history of", "track record of", "for over ", "trusted for",
     "customers for", "clients for", "canadians for", "industry leader for",
+    "operating for", "ago", "since 19", "since 20",
 )
 
 
@@ -114,9 +115,10 @@ def exclusion_reason(
     blocked_companies: list[str] | None = None,
     max_required_years: int | None = None,
     source_name: str | None = None,
+    exclude_french: bool = False,
 ) -> str | None:
     """Returns an exclusion reason code ('company', 'country', 'location',
-    'experience') when a job should be excluded before scoring, else None."""
+    'french', 'experience') when a job should be excluded before scoring, else None."""
     if is_company_blocked(job.company, source_name, blocked_companies):
         return "company"
     if countries and job.country and \
@@ -131,6 +133,8 @@ def exclusion_reason(
             mentions_remote(job.description_text)
         ):
             return "location"
+    if exclude_french and french_required_by_text(job.title, job.description_text or ""):
+        return "french"
     if required_years_exceeded(job.description_text, max_required_years):
         return "experience"
     return None

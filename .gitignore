@@ -25,6 +25,7 @@ token*.json
 # Personal / sensitive job-search data (NEVER commit)
 resumes/*
 !resumes/.keep
+tailored_resumes/
 cover_letters/*
 !cover_letters/.keep
 extras/*.md

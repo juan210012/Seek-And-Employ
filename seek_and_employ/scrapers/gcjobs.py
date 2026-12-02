@@ -19,7 +19,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from ..models import JobPosting, JobStub, LiveStatus
-from ..text import html_to_text, parse_salary
+from ..text import html_to_text, parse_posted_date, parse_salary
 from .base import BaseScraper, register
 
 BASE = "https://emploisfp-psjobs.cfp-psc.gc.ca/psrs-srfp/applicant"
@@ -114,6 +114,7 @@ class GCJobsScraper(BaseScraper):
                 closing = date.fromisoformat(info["closing"][:10])
             except ValueError:
                 pass
+        posted = parse_posted_date(body)
         return JobPosting(
             external_id=stub.external_id,
             title=stub.title,
@@ -121,6 +122,7 @@ class GCJobsScraper(BaseScraper):
             company=info.get("department") or self.company,
             location=stub.location,
             department=info.get("department"),
+            posted_date=posted,
             closing_date=closing,
             closing_date_source="field" if closing else None,
             salary_text=parse_salary(info.get("salary") or "") or info.get("salary"),

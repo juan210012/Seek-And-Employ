@@ -19,13 +19,14 @@ import re
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from datetime import date, datetime
+from email.utils import parsedate_to_datetime
 from urllib.parse import urljoin
 
 import requests
 from bs4 import BeautifulSoup
 
 from ..models import JobPosting, JobStub, LiveStatus
-from ..text import html_to_text, parse_deadline, parse_salary
+from ..text import html_to_text, parse_date, parse_deadline, parse_posted_date, parse_salary
 from .base import BaseScraper, register
 
 G = "{http://base.google.com/ns/1.0}"
@@ -159,6 +160,7 @@ class SuccessFactorsRSSScraper(_SuccessFactorsBase):
     def fetch_detail(self, stub: JobStub) -> JobPosting:
         item = self._items[stub.external_id]
         text = html_to_text(html.unescape(item.findtext("description") or ""))
+        posted = _parse_rss_posted_date(item, text)
         closing, source = parse_deadline(text), "regex"
         expires = item.findtext(f"{G}expiration_date")
         if not closing and expires:
@@ -173,6 +175,7 @@ class SuccessFactorsRSSScraper(_SuccessFactorsBase):
             company=self.company,
             location=stub.location,
             department=item.findtext(f"{G}job_function"),
+            posted_date=posted,
             closing_date=closing,
             closing_date_source=source if closing else None,
             salary_text=parse_salary(text),
@@ -180,6 +183,22 @@ class SuccessFactorsRSSScraper(_SuccessFactorsBase):
             description_text=text,
             meta=stub.meta,
         )
+
+
+def _parse_rss_posted_date(item: ET.Element, text: str) -> date | None:
+    """Extracts posted_date from RSS <pubDate>, <g:posted_date>/<g:publish_date>, or body text."""
+    for tag in ("pubDate", f"{G}posted_date", f"{G}publish_date", f"{G}date_posted"):
+        raw = (item.findtext(tag) or "").strip()
+        if not raw:
+            continue
+        try:
+            return parsedate_to_datetime(raw).date()
+        except (TypeError, ValueError):
+            pass
+        d = parse_date(raw)
+        if d:
+            return d
+    return parse_posted_date(text)
 
 
 @register("successfactors_search")

@@ -94,9 +94,12 @@ candidate:
 filters:
   max_age_days: 60                 # default max posting age in Discover (0 = no age limit)
   max_required_years: 7            # auto-exclude postings requiring more than this (e.g. 8+, 10+ years)
+  exclude_french: true             # pre-filter French-only / French-required postings before scoring
   blocked_companies:
     - accenture
     - amazon
+    - turing
+    - affirm
 
 # Jobs located only outside these places, with no sign of remote work in the
 # posting, are excluded before scoring (they stay visible in the Excluded view).
@@ -146,18 +149,30 @@ priority:
     - fullstack
     - api engineer
     - api developer
+    - api architect
     - data engineer
+    - data developer
     - data pipeline
+    - analytics engineer
     - platform engineer
     - devops
+    - devsecops
     - automation engineer
     - systems developer
     - systems engineer
     - application developer
     - cloud engineer
     - ai engineer
+    - applied ai
     - llm engineer
     - ml engineer
+    - machine learning
+    - forward deploy*
+    - product engineer
+    - integration engineer
+    - reliability engineer
+    - security engineer
+    - application security
     - django
     - fastapi
     - flask
@@ -170,11 +185,22 @@ priority:
     - engineer
     - programmer
     - architect
+    - technical architect
+    - solutions engineer
+    - solutions architect
+    - data scientist
     - data analyst
     - systems analyst
+    - system analyst
     - technical analyst
     - business analyst
-    - solutions
+    - project analyst
+    - product manager
+    - product owner
+    - project manager
+    - program manager
+    - delivery manager
+    - production support
     - infrastructure
     - site reliability
     - sre
@@ -217,9 +243,19 @@ priority:
     - chemical engineer
     - mining engineer
     - petroleum engineer
+    - process engineer
+    - project engineer
+    - design engineer
+    - packaging engineer
+    - manufacturing engineer
+    - industrial engineer
+    - facilities engineer
     - geotechnical
     - power engineer
     - stationary engineer
+    - marine
+    - aircraft
+    - metallurg*
     - field service
     - teller
     - cashier
@@ -240,6 +276,10 @@ priority:
     - customer service
     - branch manager
     - financial advisor
+    - financing
+    - actuarial
+    - credit analyst
+    - underwriter
     - mortgage
     - receptionist
     - security guard
@@ -298,7 +338,7 @@ priority:
     - secret clearance
     - security clearance
   medium_keyword_hits: 4    # resume keywords in the text -> at least medium
-  high_keyword_hits: 7      # with a medium title, this many -> high
+  high_keyword_hits: 4      # with a medium title, this many -> high
 
 # Web dashboard. daily_goal is drawn as a target line on the applications chart;
 # remove it to hide the goal.

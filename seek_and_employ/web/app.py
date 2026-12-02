@@ -12,7 +12,7 @@ import math
 from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from ..db import now_iso
@@ -35,9 +35,12 @@ def daily_goal() -> int | None:
 # Why a scored job is excluded from Matches, given the candidate's constraints.
 EXCLUSION_SQL = """
 CASE
+  WHEN j.excluded_reason = 'source' THEN 'Excluded source'
+  WHEN j.excluded_reason = 'duplicate' THEN 'Duplicate posting'
   WHEN j.excluded_reason = 'company' THEN 'Blacklisted company'
   WHEN j.excluded_reason = 'country' THEN 'Outside Canada'
   WHEN j.excluded_reason = 'location' THEN 'Outside your area (pre-filter)'
+  WHEN j.excluded_reason = 'french' THEN 'French required'
   WHEN j.excluded_reason = 'experience' THEN 'Experience requirement too high'
   WHEN sc.french_requirement = 'required' THEN 'French required'
   WHEN json_extract(src.config_json, '$.travel_ok') THEN NULL
@@ -92,8 +95,26 @@ def _age_cutoff_sql(days: int) -> tuple[str, list]:
     cutoff = (date.today() - timedelta(days=days)).isoformat()
     return "COALESCE(posted_date, substr(first_seen_at, 1, 10)) >= ?", [cutoff]
 
+
+def _scored_within_sql(scored_within: str) -> tuple[str, list]:
+    val = (scored_within or "").strip().lower()
+    if not val:
+        return "1", []
+    if val == "today":
+        cutoff = date.today().isoformat()
+        return "scored_at IS NOT NULL AND scored_at >= ?", [cutoff]
+    if val == "1":
+        cutoff = (datetime.now() - timedelta(hours=24)).isoformat(timespec="seconds")
+        return "scored_at IS NOT NULL AND scored_at >= ?", [cutoff]
+    if val.isdigit() and int(val) > 0:
+        cutoff = (date.today() - timedelta(days=int(val))).isoformat()
+        return "scored_at IS NOT NULL AND scored_at >= ?", [cutoff]
+    return "1", []
+
+
 BASE_SQL = f"""
 SELECT j.*, src.name AS source_name,
+       COALESCE(NULLIF(trim(j.company), ''), src.name) AS employer,
        COALESCE(json_extract(src.config_json, '$.industry'), 'Other') AS industry,
        sc.score, sc.verdict, sc.summary, sc.strengths_json, sc.gaps_json, sc.role_family,
        sc.seniority_fit, sc.french_requirement, sc.work_mode, sc.location_fit,
@@ -149,6 +170,7 @@ def ranked(where: str, params: list, sstate, max_age_days: int | None = None) ->
 SORTS = {
     "score": "score IS NULL, score DESC, "
              "CASE priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, first_seen_at DESC",
+    "scored": "scored_at IS NULL, scored_at DESC, score DESC",
     "closing": "closing_date IS NULL, closing_date ASC, score DESC",
     "newest": "first_seen_at DESC, score DESC",
     "posted": "posted_date IS NULL, posted_date DESC, score DESC",
@@ -202,6 +224,12 @@ def decorate(row, scoring: tuple | None = None) -> dict:
     if job.get("posted_date"):
         try:
             job["posted_days_ago"] = (today - date.fromisoformat(job["posted_date"][:10])).days
+        except ValueError:
+            pass
+    job["scored_days_ago"] = None
+    if job.get("scored_at"):
+        try:
+            job["scored_days_ago"] = (today - date.fromisoformat(job["scored_at"][:10])).days
         except ValueError:
             pass
     if not job["exclusion"]:
@@ -298,12 +326,15 @@ def dashboard(request: Request, range: int = 30):
 
 @app.get("/jobs", response_class=HTMLResponse)
 def job_list(request: Request, view: str = "next", q: str = "", min_score: str = "",
-             source: str = "", role: str = "", sort: str = "score", new: str = "",
+             source: list[str] = Query(default=[]), source_mode: str = "include",
+             role: str = "", sort: str = "score", new: str = "",
              work: str = "", loc: str = "", closes: str = "", hide_applied: str = "",
              industry: str = "", priority: str = "", reposted: str = "",
-             max_age: str = "", page: int = 1):
+             max_age: str = "", scored_within: str = "", page: int = 1):
     if view not in VIEWS:
         view = "next"
+    selected_sources = [s.strip() for s in source if s and s.strip()]
+    source_mode = "exclude" if source_mode == "exclude" else "include"
     default_age = _default_max_age_days()
     # On primary discovery views, apply settings default max_age unless user explicitly picks "all" or a value.
     if max_age == "all":
@@ -355,9 +386,18 @@ def job_list(request: Request, view: str = "next", q: str = "", min_score: str =
     if min_score.isdigit():
         user_filters.append("score >= ?")
         user_params.append(int(min_score))
-    if source:
-        user_filters.append("source_name = ?")
-        user_params.append(source)
+    if selected_sources:
+        marks = ",".join("?" * len(selected_sources))
+        if source_mode == "exclude":
+            user_filters.append(f"(employer NOT IN ({marks}) AND source_name NOT IN ({marks}))")
+        else:
+            user_filters.append(f"(employer IN ({marks}) OR source_name IN ({marks}))")
+        user_params.extend(selected_sources)
+        user_params.extend(selected_sources)
+    sc_sql, sc_params = _scored_within_sql(scored_within)
+    if sc_sql != "1":
+        user_filters.append(sc_sql)
+        user_params.extend(sc_params)
     if role:
         user_filters.append("role_family = ?")
         user_params.append(role)
@@ -427,22 +467,37 @@ def job_list(request: Request, view: str = "next", q: str = "", min_score: str =
     counts = dict(state.db.conn.execute(
         "SELECT " + ", ".join(count_exprs) + f" FROM ({BASE_SQL})", count_params).fetchone())
 
+    employer_rows = state.db.conn.execute(
+        """SELECT DISTINCT COALESCE(NULLIF(trim(j.company), ''), src.name) AS emp
+           FROM jobs j JOIN sources src ON src.id = j.source_id
+           WHERE j.excluded_reason IS NULL
+           UNION
+           SELECT name AS emp FROM sources
+           ORDER BY 1 COLLATE NOCASE"""
+    ).fetchall()
+    employers = [r[0] for r in employer_rows if r[0]]
+    selected_set = set(selected_sources)
+    # Show selected employers first in the picker so active selections are always visible.
+    employers_ordered = [e for e in employers if e in selected_set] + [
+        e for e in employers if e not in selected_set
+    ]
     sources = [r["name"] for r in state.db.conn.execute("SELECT name FROM sources ORDER BY name")]
     industries = [r[0] for r in state.db.conn.execute(
         """SELECT DISTINCT COALESCE(json_extract(config_json, '$.industry'), 'Other')
            FROM sources ORDER BY 1""")]
-    query = {k: v for k, v in request.query_params.items() if k != "page" and v}
-    advanced = any([source, role, priority, industry, closes, hide_applied])
+    query_pairs = [(k, v) for k, v in request.query_params.multi_items() if k != "page" and v]
+    advanced = any([role, priority, industry, closes, hide_applied])
     age_options = sorted({7, 14, 30, 60, 90} | ({default_age} if default_age > 0 else set()))
     return templates.TemplateResponse(request, "list.html", {
         "nav": "jobs", "jobs": jobs, "view": view, "views": VIEWS, "counts": counts, "q": q,
-        "min_score": min_score, "source": source, "role": role, "sort": sort, "new": new,
+        "min_score": min_score, "selected_sources": selected_sources, "source_mode": source_mode,
+        "employers": employers_ordered, "role": role, "sort": sort, "new": new,
         "work": work, "loc": loc, "closes": closes, "hide_applied": hide_applied,
         "industry": industry, "industries": industries, "priority": priority,
-        "max_age": age_select, "age_options": age_options,
+        "max_age": age_select, "age_options": age_options, "scored_within": scored_within,
         "queued_levels": cfg()["scoring"].get("priorities") or ["high", "medium", "low"],
         "sources": sources, "roles": ROLE_FAMILIES, "total": total, "page": page,
-        "pages": pages, "page_size": PAGE_SIZE, "page_query": urlencode(query),
+        "pages": pages, "page_size": PAGE_SIZE, "page_query": urlencode(query_pairs, doseq=True),
         "advanced": advanced, "filtered": bool(user_filters) or (max_age != ""),
         "reposted": reposted,
     })

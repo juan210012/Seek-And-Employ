@@ -317,6 +317,37 @@ details.table-view summary { cursor: pointer; color: var(--muted); }
 #more-filters:checked ~ .advanced { display: flex; }
 #more-filters:checked ~ .filter-row .more-chip { background: var(--surface-2); border-color: transparent; }
 #more-filters:focus-visible ~ .filter-row .more-chip { outline: 2px solid var(--accent); outline-offset: 2px; }
+.multi-picker { position: relative; }
+.multi-picker > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 28px 8px 11px; border: 1px solid var(--border-strong); border-radius: 10px;
+  background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; user-select: none;
+  white-space: nowrap; max-width: 240px; overflow: hidden; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23898781' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; }
+.multi-picker > summary::-webkit-details-marker { display: none; }
+.multi-picker.active-inc > summary { background-color: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); font-weight: 550; }
+.multi-picker.active-exc > summary { background-color: var(--critical-soft); border-color: var(--critical); color: var(--critical-ink); font-weight: 550; }
+.multi-panel { position: absolute; left: 0; top: calc(100% + 6px); z-index: 40; width: 300px;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px;
+  box-shadow: var(--shadow-lg); padding: 10px; display: grid; gap: 8px; }
+.multi-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--surface-2);
+  padding: 3px; border-radius: 8px; }
+.multi-mode label { text-align: center; padding: 5px 8px; border-radius: 6px; font-size: 12.5px;
+  font-weight: 550; color: var(--ink-2); cursor: pointer; }
+.multi-mode input { display: none; }
+.multi-mode label:has(input:checked) { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.multi-search { width: 100%; padding: 6px 9px; font-size: 13px; border-radius: 8px; }
+.multi-list { max-height: 230px; overflow-y: auto; display: grid; gap: 2px; padding-right: 2px; }
+.multi-opt { display: flex; align-items: center; gap: 8px; padding: 5px 7px; border-radius: 7px;
+  font-size: 13px; cursor: pointer; }
+.multi-opt:hover { background: var(--surface-2); }
+.multi-opt input { margin: 0; accent-color: var(--accent); width: auto; padding: 0; }
+.multi-opt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.multi-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding-top: 6px; border-top: 1px solid var(--border); }
+.multi-foot .link-btn { background: none; border: 0; padding: 0; color: var(--accent-ink);
+  font: inherit; font-size: 12.5px; cursor: pointer; }
+.multi-foot .link-btn:hover { text-decoration: underline; }
 .result-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px;
               font-size: 13px; color: var(--ink-2); margin: 0 2px 10px; flex-wrap: wrap; }
 .pager { display: flex; align-items: center; gap: 8px; justify-content: center; padding: 18px 0 4px; font-size: 13px; color: var(--ink-2); }
@@ -439,6 +470,27 @@ details.table-view summary { cursor: pointer; color: var(--muted); }
   document.addEventListener('change', (e) => {
     const el = e.target;
     if (el.matches('[data-submit-on-change]')) el.form.requestSubmit();
+  });
+  // Multi-select employer picker: search filter, clear, outside-click close.
+  document.addEventListener('input', (e) => {
+    if (!e.target.matches('[data-multi-search]')) return;
+    const q = e.target.value.trim().toLowerCase();
+    const list = e.target.closest('.multi-panel').querySelector('.multi-list');
+    for (const opt of list.querySelectorAll('.multi-opt')) {
+      opt.style.display = !q || opt.dataset.name.includes(q) ? '' : 'none';
+    }
+  });
+  document.addEventListener('click', (e) => {
+    const clearBtn = e.target.closest('[data-multi-clear]');
+    if (clearBtn) {
+      const panel = clearBtn.closest('.multi-panel');
+      for (const cb of panel.querySelectorAll('input[type=checkbox]')) cb.checked = false;
+      clearBtn.closest('form').requestSubmit();
+      return;
+    }
+    for (const open of document.querySelectorAll('details.multi-picker[open]')) {
+      if (!open.contains(e.target)) open.removeAttribute('open');
+    }
   });
 })();
 </script>

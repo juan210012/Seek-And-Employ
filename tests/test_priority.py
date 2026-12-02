@@ -90,3 +90,19 @@ def test_routing_sends_low_to_local_lane(tmp_path, monkeypatch):
     models = dict(db.conn.execute("select j.title, s.model from scores s join jobs j on j.id=s.job_id"))
     assert models == {"Pharmacist": "ollama:m", "Project Manager": "sonnet"}
     assert score_jobs(db, settings)["queued"] == 0               # scored by any model = done
+
+
+def test_project_settings_priority_rules_cover_modern_ai_and_non_swe():
+    from seek_and_employ.config import load_settings
+    p = Prioritizer.from_settings(load_settings())
+    assert p.classify("Senior / Staff Engineer, Applied AI", "")[0] == "high"
+    assert p.classify("Forward Deployed Engineer, Sovereign AI", "")[0] == "high"
+    assert p.classify("Machine Learning Engineer II", "")[0] == "high"
+    assert p.classify("Application Security Engineer", "")[0] == "high"
+    assert p.classify("Integration Reliability Engineer", "")[0] == "high"
+    assert p.classify("Business System Analyst", "")[0] == "medium"
+    assert p.classify("Digital Product Manager", "")[0] == "medium"
+    assert p.classify("Associate Data Scientist", "")[0] == "medium"
+    assert p.classify("Aircraft Maintenance Engineer", "")[0] == "low"
+    assert p.classify("Financing Solutions Advisor", "")[0] == "low"
+    assert p.classify("Marine Process Engineer", "")[0] == "low"

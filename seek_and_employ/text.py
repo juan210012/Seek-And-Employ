@@ -68,9 +68,25 @@ def parse_date(s: str) -> date | None:
     return None
 
 
+_POSTED_LABEL = re.compile(
+    r"(?:posting\s+date|date\s+posted|posted\s+(?:on|date)|date\s+published)"
+    r"\s*[:\-]?\s*",
+    re.I,
+)
+
+
 def parse_deadline(text: str) -> date | None:
     """Finds an explicitly stated application deadline in a job description."""
     for m in _DEADLINE_LABEL.finditer(text or ""):
+        d = parse_date(text[m.end():m.end() + 40])
+        if d:
+            return d
+    return None
+
+
+def parse_posted_date(text: str) -> date | None:
+    """Finds an explicitly stated posting date in a job description."""
+    for m in _POSTED_LABEL.finditer(text or ""):
         d = parse_date(text[m.end():m.end() + 40])
         if d:
             return d

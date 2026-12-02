@@ -167,3 +167,71 @@ def test_location_hint_places_campus_jobs(db):
     site.config["location_hint"] = "Toronto, ON"
     run(db, site)
     assert jobs_by_ext(db)["a"]["excluded_reason"] is None
+
+
+def test_french_prefilter_and_experience_ranges():
+    from seek_and_employ.prefilter import exclusion_reason, max_required_years_in_text
+
+    fr_job = JobPosting("f1", "Développeur Backend", "u", location="Toronto, ON",
+                        description_text="Proficiency in French is mandatory for this role.")
+    assert exclusion_reason(fr_job, ["toronto"], exclude_french=False) is None
+    assert exclusion_reason(fr_job, ["toronto"], exclude_french=True) == "french"
+
+    en_job = JobPosting("e1", "Backend Engineer", "u", location="Toronto, ON",
+                        description_text="English required. French is an asset, not mandatory.")
+    assert exclusion_reason(en_job, ["toronto"], exclude_french=True) is None
+
+    assert max_required_years_in_text("Experience: 8-10 years in distributed systems") == 8
+    assert max_required_years_in_text("At least 9 years of relevant experience") == 9
+    assert max_required_years_in_text("5-8 years of software engineering experience") == 5
+    assert max_required_years_in_text("Founded 25 years ago, serving Canadians for over 20 years") is None
+
+    senior_job = JobPosting("s1", "Staff Engineer", "u", location="Toronto, ON",
+                            description_text="Experience: 8-10 years in backend engineering.")
+    assert exclusion_reason(senior_job, ["toronto"], max_required_years=7) == "experience"
+    mid_job = JobPosting("m1", "Senior Engineer", "u", location="Toronto, ON",
+                         description_text="5-8 years of backend engineering experience.")
+    assert exclusion_reason(mid_job, ["toronto"], max_required_years=7) is None
+
+
+def test_exact_duplicate_posting_is_excluded_but_distinct_same_title_kept(db):
+    shared_desc = "Build scalable Python APIs, PostgreSQL data pipelines, and automated tests. " * 4
+    other_desc = "Build distributed billing systems, Go services, and cloud infrastructure. " * 4
+
+    class DupSite(BaseScraper):
+        def __init__(self):
+            super().__init__({"name": "Acme"}, request_delay=0)
+
+        def list_jobs(self):
+            self.expected_total = 3
+            yield JobStub("1", "Backend Engineer", "https://x/1")
+            yield JobStub("2", "Backend Engineer", "https://x/2")
+            yield JobStub("3", "Backend Engineer", "https://x/3")
+
+        def fetch_detail(self, stub):
+            desc = shared_desc if stub.external_id in ("1", "2") else other_desc
+            return JobPosting(stub.external_id, stub.title, stub.url, company="Acme",
+                              location="Toronto, ON", description_text=desc)
+
+        def is_live(self, url, meta):
+            return LiveStatus.LIVE
+
+    sid = db.upsert_source("Acme", "fake", {})
+    scrape_source(db, sid, DupSite(), SETTINGS, today=TODAY)
+    jobs = jobs_by_ext(db)
+    assert jobs["1"]["excluded_reason"] is None
+    assert jobs["2"]["excluded_reason"] == "duplicate"
+    assert jobs["3"]["excluded_reason"] is None
+
+
+def test_successfactors_rss_parses_pubdate():
+    import xml.etree.ElementTree as ET
+    from seek_and_employ.scrapers.successfactors import _parse_rss_posted_date
+
+    item = ET.fromstring(
+        "<item><title>Dev</title><pubDate>Mon, 30 Nov 2026 12:00:00 GMT</pubDate></item>"
+    )
+    assert _parse_rss_posted_date(item, "") == date(2026, 11, 30)
+
+    item_no_pub = ET.fromstring("<item><title>Dev</title></item>")
+    assert _parse_rss_posted_date(item_no_pub, "Posting Date: Nov 24, 2026") == date(2026, 11, 24)

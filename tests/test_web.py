@@ -334,3 +334,63 @@ def test_profile_resume_analyze_endpoint(client, monkeypatch):
     body = r.json()
     assert body["overall_score"] == 84 and body["model"] == "gemini-2.5-flash"
     assert body["missing_keywords"] == ["Agile", "Stakeholder management"]
+
+
+def test_discover_scored_within_and_multiselect_employer_filters(client):
+    from datetime import datetime, timedelta
+    db = state.db
+    rid = db.conn.execute("SELECT id FROM resumes WHERE is_active = 1").fetchone()[0]
+    db.conn.execute("""INSERT INTO sources (name, type, config_json)
+                       VALUES ('BetaCo', 'lever', '{"industry": "Tech"}')""")
+    db.conn.execute("""INSERT INTO sources (name, type, config_json)
+                       VALUES ('GammaInc', 'lever', '{"industry": "Tech"}')""")
+    now = datetime.now()
+    today_iso = now.isoformat(timespec="seconds")
+    old_iso = (now - timedelta(days=10)).isoformat(timespec="seconds")
+    today_date = date.today().isoformat()
+    # Update existing jobs + insert 3rd job
+    db.conn.execute("UPDATE jobs SET company = 'Acme', posted_date = ?, first_seen_at = ? WHERE id = 1",
+                    (today_date, today_iso))
+    db.conn.execute("UPDATE jobs SET source_id = 2, company = 'BetaCo', posted_date = ?, first_seen_at = ? WHERE id = 2",
+                    (today_date, today_iso))
+    db.conn.execute(
+        """INSERT INTO jobs (source_id, external_id, url, title, company, location, posted_date,
+                             first_seen_at, last_seen_at)
+           VALUES (3, 'c', 'https://x', 'Job c', 'GammaInc', 'Toronto', ?, ?, ?)""",
+        (today_date, today_iso, today_iso),
+    )
+    for jid, sc, ts in ((1, 88, today_iso), (2, 82, old_iso), (3, 79, today_iso)):
+        db.conn.execute(
+            """INSERT INTO scores (job_id, resume_id, model, prompt_version, score, verdict,
+                                   scored_at, work_mode, location_fit, french_requirement)
+               VALUES (?, ?, 'flash_lite', 'v2', ?, 'good', ?, 'remote', 'ok', 'none')""",
+            (jid, rid, sc, ts),
+        )
+    db.conn.commit()
+
+    # Scored today filter excludes Job b (scored 10 days ago)
+    page = client.get("/jobs?view=matches&scored_within=today").text
+    assert "Job a" in page and "Job c" in page and "Job b" not in page
+
+    # Scored <= 14d includes all 3
+    page = client.get("/jobs?view=matches&scored_within=14").text
+    assert "Job a" in page and "Job b" in page and "Job c" in page
+
+    # Multi-select employer INCLUDE
+    page = client.get("/jobs?view=matches&source_mode=include&source=Acme&source=GammaInc").text
+    assert "Job a" in page and "Job c" in page and "Job b" not in page
+
+    # Multi-select employer EXCLUDE
+    page = client.get("/jobs?view=matches&source_mode=exclude&source=Acme&source=GammaInc").text
+    assert "Job b" in page and "Job a" not in page and "Job c" not in page
+
+    # Apply next view also respects both filters
+    page = client.get("/jobs?view=next&scored_within=today&source_mode=exclude&source=GammaInc").text
+    assert "Job a" in page and "Job b" not in page and "Job c" not in page
+
+    # Excluded source reason shows under Excluded tab and stays out of Matches
+    db.conn.execute("UPDATE jobs SET excluded_reason = 'source' WHERE id = 3")
+    db.conn.commit()
+    assert "Job c" not in client.get("/jobs?view=matches").text
+    excl = client.get("/jobs?view=excluded").text
+    assert "Job c" in excl and "Excluded source" in excl

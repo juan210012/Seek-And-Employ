@@ -1015,9 +1015,10 @@ sources:
 
   # --- Expansion: Aggregators ---
   - name: Job Bank Canada
+    # Disabled: high volume of unverified / ghost postings.
     industry: Aggregator
     type: jobbank
-    enabled: true
+    enabled: false
     location: Toronto, ON
     days: 14
     max_pages: 3

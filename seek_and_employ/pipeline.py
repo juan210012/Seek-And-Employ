@@ -12,7 +12,7 @@ import logging
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from .db import Database
+from .db import Database, text_hash
 from .models import JobStub, LiveStatus
 from .prefilter import exclusion_reason
 from .scrapers import BaseScraper
@@ -41,6 +41,7 @@ def scrape_source(db: Database, source_id: int, scraper: BaseScraper, settings: 
     filters_cfg = settings.get("filters") or {}
     blocked = filters_cfg.get("blocked_companies") or []
     max_years = filters_cfg.get("max_required_years")
+    exclude_french = bool(filters_cfg.get("exclude_french", False))
     result = ScrapeResult()
     run_id = db.start_run("scrape", source_id)
     seen: set[str] = set()
@@ -54,7 +55,7 @@ def scrape_source(db: Database, source_id: int, scraper: BaseScraper, settings: 
             result.found += 1
             try:
                 _handle_stub(db, source_id, scraper, stub, allowed, today, result,
-                             blocked=blocked, max_years=max_years)
+                             blocked=blocked, max_years=max_years, exclude_french=exclude_french)
                 consecutive_403 = 0
             except Exception as e:  # one bad job shouldn't stop the source
                 result.errors += 1
@@ -91,8 +92,36 @@ def scrape_source(db: Database, source_id: int, scraper: BaseScraper, settings: 
     return result
 
 
+def _is_exact_duplicate(db: Database, posting, exclude_job_id: int | None = None) -> bool:
+    """True when an open, non-excluded job already has the exact same company,
+    title, and description hash (catches mirrored postings across/within boards)."""
+    desc = posting.description_text or ""
+    if len(desc) < 120:
+        return False
+    h = text_hash(desc)
+    comp = (posting.company or "").strip().lower()
+    title = (posting.title or "").strip().lower()
+    if exclude_job_id is not None:
+        row = db.conn.execute(
+            """SELECT 1 FROM jobs
+               WHERE status = 'open' AND excluded_reason IS NULL AND id <> ?
+                 AND description_hash = ? AND lower(COALESCE(company, '')) = ?
+                 AND lower(title) = ? LIMIT 1""",
+            (exclude_job_id, h, comp, title),
+        ).fetchone()
+    else:
+        row = db.conn.execute(
+            """SELECT 1 FROM jobs
+               WHERE status = 'open' AND excluded_reason IS NULL
+                 AND description_hash = ? AND lower(COALESCE(company, '')) = ?
+                 AND lower(title) = ? LIMIT 1""",
+            (h, comp, title),
+        ).fetchone()
+    return row is not None
+
+
 def _handle_stub(db, source_id, scraper, stub: JobStub, allowed, today, result,
-                 blocked=None, max_years=None):
+                 blocked=None, max_years=None, exclude_french: bool = False):
     countries = scraper.config.get("countries")
     # score_all sources keep every job for scoring, wherever it is.
     travel_ok = bool(scraper.config.get("travel_ok") or scraper.config.get("score_all"))
@@ -101,8 +130,11 @@ def _handle_stub(db, source_id, scraper, stub: JobStub, allowed, today, result,
         posting = _with_location_hint(scraper.fetch_detail(stub), scraper.config)
         reason = exclusion_reason(
             posting, allowed, countries, travel_ok,
-            blocked_companies=blocked, max_required_years=max_years, source_name=scraper.name,
+            blocked_companies=blocked, max_required_years=max_years,
+            source_name=scraper.name, exclude_french=exclude_french,
         )
+        if reason is None and _is_exact_duplicate(db, posting):
+            reason = "duplicate"
         db.insert_job(source_id, posting, reason)
         result.new += 1
         return
@@ -113,8 +145,11 @@ def _handle_stub(db, source_id, scraper, stub: JobStub, allowed, today, result,
         posting = _with_location_hint(scraper.fetch_detail(stub), scraper.config)
         reason = exclusion_reason(
             posting, allowed, countries, travel_ok,
-            blocked_companies=blocked, max_required_years=max_years, source_name=scraper.name,
+            blocked_companies=blocked, max_required_years=max_years,
+            source_name=scraper.name, exclude_french=exclude_french,
         )
+        if reason is None and _is_exact_duplicate(db, posting, exclude_job_id=existing["id"]):
+            reason = "duplicate"
         db.update_job_detail(existing["id"], posting, reason)
         if posting.closing_date is None or posting.closing_date >= today:
             db.reopen(existing["id"], existing["closed_reason"], existing["closing_date"])

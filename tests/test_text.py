@@ -25,6 +25,14 @@ def test_parse_deadline_absent():
     assert parse_deadline("We review applications on a rolling basis.") is None
 
 
+def test_parse_posted_date():
+    from seek_and_employ.text import parse_posted_date
+    assert parse_posted_date("Posting Date: November 27, 2026\nClosing Date: Dec 25, 2026") == date(2026, 11, 27)
+    assert parse_posted_date("Date posted: 2026-11-30") == date(2026, 11, 30)
+    assert parse_posted_date("Posted on 11/20/2026") == date(2026, 11, 20)
+    assert parse_posted_date("No posting date mentioned here") is None
+
+
 def test_parse_salary():
     text = "Salary: $70,000.00 - $150,000.00 Pay Type: Salaried"
     assert parse_salary(text) == "$70,000.00 - $150,000.00"

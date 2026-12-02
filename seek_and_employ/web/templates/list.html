@@ -35,12 +35,50 @@
       <option value="all" {{ 'selected' if max_age == 'all' }}>Any age</option>
       {% for d in age_options %}<option value="{{ d }}" {{ 'selected' if max_age == d|string }}>Posted ≤ {{ d }}d</option>{% endfor %}
     </select>
+    <select name="scored_within" aria-label="Scored within" data-submit-on-change>
+      <option value="" {{ 'selected' if not scored_within }}>Scored anytime</option>
+      <option value="today" {{ 'selected' if scored_within == 'today' }}>Scored today</option>
+      <option value="1" {{ 'selected' if scored_within == '1' }}>Scored ≤ 24h</option>
+      <option value="3" {{ 'selected' if scored_within == '3' }}>Scored ≤ 3d</option>
+      <option value="7" {{ 'selected' if scored_within == '7' }}>Scored ≤ 7d</option>
+      <option value="14" {{ 'selected' if scored_within == '14' }}>Scored ≤ 14d</option>
+      <option value="30" {{ 'selected' if scored_within == '30' }}>Scored ≤ 30d</option>
+    </select>
+    <details class="multi-picker {{ 'active-exc' if selected_sources and source_mode == 'exclude' else 'active-inc' if selected_sources else '' }}">
+      <summary aria-label="Filter employers">
+        {% if selected_sources %}
+          {{ 'Exclude' if source_mode == 'exclude' else 'Include' }}: {{ selected_sources[0] }}{% if selected_sources|length > 1 %} (+{{ selected_sources|length - 1 }}){% endif %}
+        {% else %}
+          All employers
+        {% endif %}
+      </summary>
+      <div class="multi-panel">
+        <div class="multi-mode" role="radiogroup" aria-label="Employer filter mode">
+          <label><input type="radio" name="source_mode" value="include" {{ 'checked' if source_mode != 'exclude' }}>Include</label>
+          <label><input type="radio" name="source_mode" value="exclude" {{ 'checked' if source_mode == 'exclude' }}>Exclude</label>
+        </div>
+        <input type="search" class="multi-search" placeholder="Filter employers..." data-multi-search autocomplete="off">
+        <div class="multi-list">
+          {% for emp in employers %}
+          <label class="multi-opt" data-name="{{ emp|lower }}">
+            <input type="checkbox" name="source" value="{{ emp }}" {{ 'checked' if emp in selected_sources }}>
+            <span>{{ emp }}</span>
+          </label>
+          {% endfor %}
+        </div>
+        <div class="multi-foot">
+          <button type="button" class="link-btn" data-multi-clear>Clear</button>
+          <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+        </div>
+      </div>
+    </details>
     <select name="min_score" aria-label="Minimum fit" data-submit-on-change>
       <option value="">Any fit</option>
       {% for sc in [85, 70, 55, 40] %}<option value="{{ sc }}" {{ 'selected' if min_score == sc|string }}>Fit {{ sc }}+</option>{% endfor %}
     </select>
     <select name="sort" aria-label="Sort" data-submit-on-change {{ 'hidden' if view == 'next' }}>
       <option value="score" {{ 'selected' if sort == 'score' }}>Best fit</option>
+      <option value="scored" {{ 'selected' if sort == 'scored' }}>Recently scored</option>
       <option value="newest" {{ 'selected' if sort == 'newest' }}>Newest found</option>
       <option value="closing" {{ 'selected' if sort == 'closing' }}>Closing soonest</option>
       <option value="posted" {{ 'selected' if sort == 'posted' }}>Recently posted</option>
@@ -59,10 +97,6 @@
       <select name="industry" aria-label="Industry" data-submit-on-change>
         <option value="">All industries</option>
         {% for i in industries %}<option {{ 'selected' if industry == i }}>{{ i }}</option>{% endfor %}
-      </select>
-      <select name="source" aria-label="Employer" data-submit-on-change>
-        <option value="">All employers</option>
-        {% for s in sources %}<option {{ 'selected' if source == s }}>{{ s }}</option>{% endfor %}
       </select>
       <select name="role" aria-label="Role type" data-submit-on-change>
         <option value="">All role types</option>
@@ -97,6 +131,7 @@
         <span>{{ ui.icon("building", 14) }}{{ j.company or j.source_name }}</span>
         {% if j.location %}<span>{{ ui.icon("map-pin", 14) }}{{ j.location|truncate(60) }}</span>{% endif %}
         {% if j.posted_days_ago is not none and j.posted_days_ago >= 0 %}<span>Posted {{ ui.ago(j.posted_days_ago) }}</span>{% endif %}
+        {% if j.scored_days_ago is not none and j.scored_days_ago >= 0 %}<span title="Scored {{ j.scored_at }}">Scored {{ ui.ago(j.scored_days_ago) }}</span>{% endif %}
         {% if j.salary_text %}<span>{{ j.salary_text }}</span>{% endif %}
       </div>
       {{ ui.why_now(j) }}

@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from ..models import JobPosting
 from ..prefilter import exclusion_reason
 from ..priority import Prioritizer
-from ..text import parse_deadline, parse_salary
+from ..text import parse_date, parse_deadline, parse_posted_date, parse_salary
 from . import state
 from .state import cfg
 
@@ -39,6 +39,7 @@ class CapturedJob(BaseModel):
     description_text: str = Field(default="")
     salary_text: str | None = Field(default=None, max_length=200)
     employment_type: str | None = Field(default=None, max_length=100)
+    posted_date: str | None = Field(default=None, max_length=50)
     source: str = Field(default="LinkedIn (Manual)", max_length=120)
     industry: str = Field(default="Manual Capture", max_length=100)
 
@@ -74,6 +75,7 @@ def capture_job(payload: CapturedJob, request: Request):
     )
 
     desc = payload.description_text.strip()
+    posted = (parse_date(payload.posted_date) if payload.posted_date else None) or parse_posted_date(desc)
     closing = parse_deadline(desc)
     posting = JobPosting(
         external_id=ext_id,
@@ -82,6 +84,7 @@ def capture_job(payload: CapturedJob, request: Request):
         company=payload.company.strip() or "Unknown Employer",
         location=(payload.location or "").strip() or None,
         employment_type=(payload.employment_type or "").strip() or None,
+        posted_date=posted,
         closing_date=closing,
         closing_date_source="regex" if closing else None,
         salary_text=(payload.salary_text or "").strip() or parse_salary(desc),
@@ -97,6 +100,7 @@ def capture_job(payload: CapturedJob, request: Request):
         blocked_companies=filters_cfg.get("blocked_companies") or [],
         max_required_years=filters_cfg.get("max_required_years"),
         source_name=payload.source,
+        exclude_french=bool(filters_cfg.get("exclude_french", False)),
     )
     prioritizer = Prioritizer.from_settings(settings)
     priority, _reason = prioritizer.classify(posting.title, posting.description_text)
