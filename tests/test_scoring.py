@@ -12,7 +12,7 @@ from seek_and_employ.scoring.scorer import score_jobs
 RESULT = {"score": 81, "summary": "Good fit.", "strengths": ["PMP"], "gaps": [],
           "role_family": "project_management", "seniority_fit": "match",
           "french_requirement": "none", "work_mode": "hybrid", "location_fit": "ok",
-          "stated_closing_date": "2026-10-30"}
+          "stated_closing_date": "2026-10-30", "custom_resume_need": "recommended"}
 
 
 class FakeBackend:
@@ -58,6 +58,7 @@ def test_scores_only_unscored_open_jobs(setup):
     assert counts["scored"] == 5 and backend.calls == 5  # excluded job skipped
     row = db.conn.execute("SELECT * FROM scores LIMIT 1").fetchone()
     assert row["verdict"] == "good" and row["work_mode"] == "hybrid"
+    assert row["custom_resume_need"] == "recommended"
 
     # Nothing left to do on the next run.
     assert score_jobs(db, settings, backend=FakeBackend())["queued"] == 0
@@ -205,3 +206,31 @@ def test_resume_analyzer_with_and_without_job():
     report = analyze_resume("Jane Doe\nSoftware Engineer", FakeBackend(),
                             candidate={"target_roles": "Backend Engineer"})
     assert report["overall_score"] == 100 and report["missing_keywords"] == ["Python"]
+
+
+def test_custom_resume_need_schema_normalize_and_migration(tmp_path):
+    import sqlite3
+    from seek_and_employ.scoring.prompt import CUSTOM_RESUME_LEVELS, SCHEMA
+    from seek_and_employ.scoring.scorer import normalize
+
+    assert "custom_resume_need" in SCHEMA["properties"]
+    assert SCHEMA["properties"]["custom_resume_need"]["enum"] == list(CUSTOM_RESUME_LEVELS)
+    assert "custom_resume_need" in SCHEMA["required"]
+
+    assert normalize({"score": 80, "custom_resume_need": "required"})["custom_resume_need"] == "required"
+    assert normalize({"score": 80, "custom_resume_need": "bogus"})["custom_resume_need"] is None
+    assert normalize({"score": 80})["custom_resume_need"] is None
+
+    # Simulate an existing DB created before custom_resume_need existed.
+    p = tmp_path / "legacy.db"
+    conn = sqlite3.connect(str(p))
+    conn.execute("CREATE TABLE scores (id INTEGER PRIMARY KEY, job_id INTEGER, score INTEGER)")
+    conn.execute("INSERT INTO scores (job_id, score) VALUES (1, 77)")
+    conn.commit()
+    conn.close()
+
+    db = Database(str(p))
+    cols = {r["name"] for r in db.conn.execute("PRAGMA table_info(scores)")}
+    assert "custom_resume_need" in cols
+    assert db.conn.execute("SELECT custom_resume_need FROM scores WHERE job_id = 1").fetchone()[0] is None
+    db.close()

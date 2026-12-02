@@ -18,8 +18,8 @@ from ..text import french_required_by_text
 from .claude_cli import ClaudeCLIBackend, UsageLimitError
 from .gemini import DEFAULT_GEMINI_MODEL, GeminiBackend
 from .ollama import OllamaBackend
-from .prompt import (SCHEMA, build_job_message, build_system_prompt, load_template,
-                     prompt_version, verdict_for)
+from .prompt import (CUSTOM_RESUME_LEVELS, SCHEMA, build_job_message, build_system_prompt,
+                     load_template, prompt_version, verdict_for)
 from .resume import resume_text
 
 log = logging.getLogger(__name__)
@@ -65,6 +65,8 @@ def normalize(result: dict) -> dict:
     result["verdict"] = verdict_for(result["score"])
     result["strengths"] = list(result.get("strengths") or [])[:4]
     result["gaps"] = list(result.get("gaps") or [])[:4]
+    need = result.get("custom_resume_need")
+    result["custom_resume_need"] = need if need in CUSTOM_RESUME_LEVELS else None
     return result
 
 

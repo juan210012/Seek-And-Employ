@@ -16,7 +16,7 @@ from fastapi import FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from ..db import now_iso
-from ..scoring.prompt import ROLE_FAMILIES, prompt_version
+from ..scoring.prompt import CUSTOM_RESUME_LABELS, CUSTOM_RESUME_LEVELS, ROLE_FAMILIES, prompt_version
 from ..scoring.scorer import keep_scores_before
 from . import account, capture, cover_letters, ranking, reporting, state
 from .state import cfg, templates
@@ -118,7 +118,7 @@ SELECT j.*, src.name AS source_name,
        COALESCE(json_extract(src.config_json, '$.industry'), 'Other') AS industry,
        sc.score, sc.verdict, sc.summary, sc.strengths_json, sc.gaps_json, sc.role_family,
        sc.seniority_fit, sc.french_requirement, sc.work_mode, sc.location_fit,
-       sc.model, sc.prompt_version, sc.scored_at, sc.resume_id AS score_resume_id,
+       sc.custom_resume_need, sc.model, sc.prompt_version, sc.scored_at, sc.resume_id AS score_resume_id,
        COALESCE(us.starred, 0) AS starred, COALESCE(us.hidden, 0) AS hidden,
        COALESCE(us.applied, 0) AS applied, us.applied_at, us.notes, us.stage, us.stage_at,
        {EXCLUSION_SQL} AS exclusion
@@ -232,6 +232,7 @@ def decorate(row, scoring: tuple | None = None) -> dict:
             job["scored_days_ago"] = (today - date.fromisoformat(job["scored_at"][:10])).days
         except ValueError:
             pass
+    job["custom_resume_label"] = CUSTOM_RESUME_LABELS.get(job.get("custom_resume_need"))
     if not job["exclusion"]:
         comp = (job.get("company") or "").lower()
         src = (job.get("source_name") or "").lower()
@@ -330,7 +331,8 @@ def job_list(request: Request, view: str = "next", q: str = "", min_score: str =
              role: str = "", sort: str = "score", new: str = "",
              work: str = "", loc: str = "", closes: str = "", hide_applied: str = "",
              industry: str = "", priority: str = "", reposted: str = "",
-             max_age: str = "", scored_within: str = "", page: int = 1):
+             max_age: str = "", scored_within: str = "", custom_resume: str = "",
+             page: int = 1):
     if view not in VIEWS:
         view = "next"
     selected_sources = [s.strip() for s in source if s and s.strip()]
@@ -407,6 +409,9 @@ def job_list(request: Request, view: str = "next", q: str = "", min_score: str =
     if priority in ("high", "medium", "low"):
         user_filters.append("COALESCE(priority, 'low') = ?")
         user_params.append(priority)
+    if custom_resume in CUSTOM_RESUME_LEVELS:
+        user_filters.append("custom_resume_need = ?")
+        user_params.append(custom_resume)
     if industry:
         user_filters.append("industry = ?")
         user_params.append(industry)
@@ -486,7 +491,7 @@ def job_list(request: Request, view: str = "next", q: str = "", min_score: str =
         """SELECT DISTINCT COALESCE(json_extract(config_json, '$.industry'), 'Other')
            FROM sources ORDER BY 1""")]
     query_pairs = [(k, v) for k, v in request.query_params.multi_items() if k != "page" and v]
-    advanced = any([role, priority, industry, closes, hide_applied])
+    advanced = any([role, priority, industry, closes, hide_applied, custom_resume])
     age_options = sorted({7, 14, 30, 60, 90} | ({default_age} if default_age > 0 else set()))
     return templates.TemplateResponse(request, "list.html", {
         "nav": "jobs", "jobs": jobs, "view": view, "views": VIEWS, "counts": counts, "q": q,
@@ -495,6 +500,7 @@ def job_list(request: Request, view: str = "next", q: str = "", min_score: str =
         "work": work, "loc": loc, "closes": closes, "hide_applied": hide_applied,
         "industry": industry, "industries": industries, "priority": priority,
         "max_age": age_select, "age_options": age_options, "scored_within": scored_within,
+        "custom_resume": custom_resume, "custom_resume_options": list(CUSTOM_RESUME_LABELS.items()),
         "queued_levels": cfg()["scoring"].get("priorities") or ["high", "medium", "low"],
         "sources": sources, "roles": ROLE_FAMILIES, "total": total, "page": page,
         "pages": pages, "page_size": PAGE_SIZE, "page_query": urlencode(query_pairs, doseq=True),

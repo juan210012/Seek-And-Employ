@@ -110,6 +110,10 @@
         <option value="">Any priority</option>
         {% for p in ['high', 'medium', 'low'] %}<option value="{{ p }}" {{ 'selected' if priority == p }}>{{ p|capitalize }} priority</option>{% endfor %}
       </select>
+      <select name="custom_resume" aria-label="Custom resume needed" data-submit-on-change>
+        <option value="">Any resume need</option>
+        {% for key, label in custom_resume_options %}<option value="{{ key }}" {{ 'selected' if custom_resume == key }}>{{ label }}</option>{% endfor %}
+      </select>
   </div>
 </form>
 
@@ -142,6 +146,7 @@
         {{ ui.reposted_chip(j) }}
         {% if j.applied %}<span class="chip good">{{ ui.icon("check", 12) }}Applied {{ ui.ago(j.days_since_applied) }}</span>{% endif %}
         {% if j.work_mode and j.work_mode != 'unknown' %}<span class="chip">{{ j.work_mode|capitalize }}</span>{% endif %}
+        {{ ui.custom_resume_chip(j) }}
         {% if j.days_left is not none and j.days_left >= 0 and j.status == 'open' %}
           <span class="chip {{ 'warn' if j.days_left <= 3 else 'soon' if j.days_left <= 7 }}">{{ ui.icon("clock", 12) }}{{ 'Closes today' if j.days_left == 0 else 'Closes in ' ~ j.days_left ~ 'd' }}</span>
         {% endif %}

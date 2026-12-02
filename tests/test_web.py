@@ -394,3 +394,38 @@ def test_discover_scored_within_and_multiselect_employer_filters(client):
     assert "Job c" not in client.get("/jobs?view=matches").text
     excl = client.get("/jobs?view=excluded").text
     assert "Job c" in excl and "Excluded source" in excl
+
+
+def test_custom_resume_need_display_and_filter(client):
+    db = state.db
+    rid = db.conn.execute("SELECT id FROM resumes WHERE is_active = 1").fetchone()[0]
+    today_date = date.today().isoformat()
+    db.conn.execute("UPDATE jobs SET posted_date = ? WHERE id IN (1, 2)", (today_date,))
+    db.conn.execute(
+        """INSERT INTO scores (job_id, resume_id, model, prompt_version, score, verdict,
+                               scored_at, work_mode, location_fit, french_requirement, custom_resume_need)
+           VALUES (1, ?, 'flash_lite', 'v2', 88, 'strong', '2026-12-02T10:00:00', 'remote', 'ok', 'none', 'not_needed')""",
+        (rid,),
+    )
+    db.conn.execute(
+        """INSERT INTO scores (job_id, resume_id, model, prompt_version, score, verdict,
+                               scored_at, work_mode, location_fit, french_requirement, custom_resume_need)
+           VALUES (2, ?, 'flash_lite', 'v2', 76, 'good', '2026-12-02T10:00:00', 'remote', 'ok', 'none', 'required')""",
+        (rid,),
+    )
+    db.conn.commit()
+
+    page = client.get("/jobs?view=matches&custom_resume=required").text
+    assert "Job b" in page and "Custom resume needed" in page and "Job a" not in page
+
+    page_none = client.get("/jobs?view=matches&custom_resume=not_needed").text
+    assert "Job a" in page_none and "No custom resume needed" in page_none and "Job b" not in page_none
+
+    detail_b = client.get("/job/2").text
+    assert "Custom resume" in detail_b and "Custom resume needed" in detail_b
+
+    # Legacy score with NULL custom_resume_need stays cleanly blank
+    db.conn.execute("UPDATE scores SET custom_resume_need = NULL WHERE job_id = 1")
+    db.conn.commit()
+    detail_a = client.get("/job/1").text
+    assert "<dt>Custom resume</dt><dd>–</dd>" in detail_a

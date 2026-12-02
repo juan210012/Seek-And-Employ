@@ -107,3 +107,14 @@
 {% set extra = j.apply_reasons[1:] if j.apply_reasons is defined else [] %}
 {% if extra %}<div class="why-now"><b>Why now:</b> {% for label, pts in extra %}{{ label }}{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}
 {%- endmacro %}
+
+{# Whether a custom tailored resume is needed relative to the active resume in resumes/. #}
+{% macro custom_resume_chip(j) -%}
+{% if j.custom_resume_need == 'not_needed' %}
+<span class="chip good" title="Active resume aligns directly — submit as-is">No custom resume needed</span>
+{% elif j.custom_resume_need == 'recommended' %}
+<span class="chip soon" title="Skills match, but tailoring keywords/bullets would strengthen your application">Custom resume recommended</span>
+{% elif j.custom_resume_need == 'required' %}
+<span class="chip warn" title="Active resume targets a different focus — create a custom tailored resume">Custom resume needed</span>
+{% endif %}
+{%- endmacro %}

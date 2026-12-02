@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS scores (
     french_requirement  TEXT,               -- required | asset | none
     work_mode           TEXT,               -- remote | hybrid | onsite | unknown
     location_fit        TEXT,               -- ok | out_of_range | unknown
+    custom_resume_need  TEXT,               -- not_needed | recommended | required
     scored_at           TEXT NOT NULL,
     UNIQUE (job_id, resume_id, model, prompt_version)
 );
@@ -170,6 +171,9 @@ class Database:
                 self.conn.execute(f"ALTER TABLE jobs ADD COLUMN {name} TEXT")
         if "reopen_count" not in cols:
             self.conn.execute("ALTER TABLE jobs ADD COLUMN reopen_count INTEGER NOT NULL DEFAULT 0")
+        score_cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(scores)")}
+        if "custom_resume_need" not in score_cols:
+            self.conn.execute("ALTER TABLE scores ADD COLUMN custom_resume_need TEXT")
         cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(user_state)")}
         if "stage" not in cols:
             self.conn.execute("ALTER TABLE user_state ADD COLUMN stage TEXT")
@@ -392,8 +396,9 @@ class Database:
         self.conn.execute(
             """INSERT INTO scores (job_id, resume_id, model, prompt_version, description_hash,
                    score, verdict, summary, strengths_json, gaps_json, role_family,
-                   seniority_fit, french_requirement, work_mode, location_fit, scored_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   seniority_fit, french_requirement, work_mode, location_fit,
+                   custom_resume_need, scored_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(job_id, resume_id, model, prompt_version) DO UPDATE SET
                    description_hash = excluded.description_hash, score = excluded.score,
                    verdict = excluded.verdict, summary = excluded.summary,
@@ -401,13 +406,14 @@ class Database:
                    role_family = excluded.role_family, seniority_fit = excluded.seniority_fit,
                    french_requirement = excluded.french_requirement,
                    work_mode = excluded.work_mode, location_fit = excluded.location_fit,
+                   custom_resume_need = excluded.custom_resume_need,
                    scored_at = excluded.scored_at""",
             (job_id, resume_id, model, prompt_version, description_hash,
              int(result["score"]), result["verdict"], result.get("summary"),
              json.dumps(result.get("strengths", [])), json.dumps(result.get("gaps", [])),
              result.get("role_family"), result.get("seniority_fit"),
              result.get("french_requirement"), result.get("work_mode"),
-             result.get("location_fit"), now_iso()),
+             result.get("location_fit"), result.get("custom_resume_need"), now_iso()),
         )
         self.conn.commit()
 

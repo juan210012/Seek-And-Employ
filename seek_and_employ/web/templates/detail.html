@@ -53,6 +53,7 @@
       {% if job.french_requirement %}<span class="chip">French: {{ job.french_requirement }}</span>{% endif %}
       {% if job.seniority_fit %}<span class="chip">Seniority: {{ job.seniority_fit|replace('_', ' ') }}</span>{% endif %}
       {% if job.role_family %}<span class="chip">{{ job.role_family|replace('_', ' ')|capitalize }}</span>{% endif %}
+      {{ ui.custom_resume_chip(job) }}
     </div>
   </div>
   <div class="hero-actions">
@@ -186,6 +187,7 @@
         <dt>First seen</dt><dd>{{ job.first_seen_at[:10] }}</dd>
         {% if job.reopened_at %}<dt>{{ 'Reposted' if job.reopened_from == 'expired' else 'Back online' }}</dt><dd>{{ job.reopened_at[:10] }}{% if job.previous_closing_date %} <span class="muted">(deadline was {{ job.previous_closing_date }})</span>{% endif %}{% if job.reopen_count > 1 %} · {{ job.reopen_count }} times{% endif %}</dd>{% endif %}
         <dt>Last seen</dt><dd>{{ job.last_seen_at[:10] }}</dd>
+        <dt>Custom resume</dt><dd>{{ job.custom_resume_label or '–' }}</dd>
         {% if job.model %}<dt>Scored</dt><dd>{{ job.scored_at[:10] }} by {{ 'local model ' ~ job.model[7:] if job.model.startswith('ollama:') else 'Claude (' ~ job.model ~ ')' }}, prompt {{ job.prompt_version }}</dd>{% endif %}
       </dl>
     </section>

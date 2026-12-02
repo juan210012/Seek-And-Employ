@@ -82,7 +82,24 @@ candidate will work (see home base and work arrangement), "out_of_range" if \
 not, "unknown" if unclear.
 - stated_closing_date: the application deadline in YYYY-MM-DD if the posting \
 states one, otherwise null.
+- custom_resume_need: based on the active resume in <resume>, how much \
+tailoring is needed to submit a competitive application:
+  - "not_needed": the active resume already aligns directly with the role's \
+title, core skills, and focus — submit as-is, no custom resume needed.
+  - "recommended": the candidate's skills fit, but reordering bullets or \
+adjusting summary/keywords would noticeably improve ATS and recruiter \
+shortlisting (recommended, not required).
+  - "required": the active resume is positioned for a different track or \
+emphasis than this posting (e.g. backend SWE vs AppSec, SRE, Data Science, \
+BA/PM, or Systems/IaC), so a custom tailored resume is needed to pass screening.
 """
+
+CUSTOM_RESUME_LEVELS = ("not_needed", "recommended", "required")
+CUSTOM_RESUME_LABELS = {
+    "not_needed": "No custom resume needed",
+    "recommended": "Recommended, not required",
+    "required": "Custom resume needed",
+}
 
 ROLE_FAMILIES = [
     "project_management", "program_management", "service_delivery",
@@ -105,9 +122,11 @@ SCHEMA = {
         "work_mode": {"type": "string", "enum": ["remote", "hybrid", "onsite", "unknown"]},
         "location_fit": {"type": "string", "enum": ["ok", "out_of_range", "unknown"]},
         "stated_closing_date": {"type": ["string", "null"]},
+        "custom_resume_need": {"type": "string", "enum": list(CUSTOM_RESUME_LEVELS)},
     },
     "required": ["score", "summary", "strengths", "gaps", "role_family", "seniority_fit",
-                 "french_requirement", "work_mode", "location_fit", "stated_closing_date"],
+                 "french_requirement", "work_mode", "location_fit", "stated_closing_date",
+                 "custom_resume_need"],
     "additionalProperties": False,
 }
 
